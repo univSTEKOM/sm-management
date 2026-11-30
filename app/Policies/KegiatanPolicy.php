@@ -3,7 +3,6 @@
 namespace App\Policies;
 
 use App\Domain\Jadwal\Models\Kegiatan;
-use App\Domain\Shared\Enums\Role;
 use App\Models\User;
 use App\Support\Authorization\AccessConfig;
 use App\Support\Authorization\ScopeResolver;
@@ -35,13 +34,10 @@ class KegiatanPolicy
             && ScopeResolver::allows($user, 'kegiatan.reschedule', null, $kegiatan);
     }
 
-    /**
-     * Session name, activity type and notes. Mentors keep to the schedule fields of the
-     * matrix (C-04), so this is for admins in scope only.
-     */
+    /** Session name, activity type, links and notes: whoever may change the schedule. */
     public function updateDetail(User $user, Kegiatan $kegiatan): bool
     {
-        return $user->role !== Role::Mentor && $this->reschedule($user, $kegiatan);
+        return $this->reschedule($user, $kegiatan);
     }
 
     /** "Tunjuk Pelaksana": Superadmin and Admin Pusat only (kegiatan.assign_pelaksana). */

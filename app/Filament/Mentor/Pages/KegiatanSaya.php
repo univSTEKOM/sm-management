@@ -2,12 +2,10 @@
 
 namespace App\Filament\Mentor\Pages;
 
-use App\Domain\Jadwal\Actions\RescheduleKegiatan;
 use App\Domain\Jadwal\Models\Kegiatan;
 use App\Domain\Laporan\Actions\ReportKegiatan;
 use App\Domain\Shared\Enums\Role;
 use App\Domain\Shared\Enums\StatusKegiatan;
-use App\Filament\Support\RescheduleFormSchema;
 use App\Filament\Support\RunsDomainAction;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -21,7 +19,8 @@ use Illuminate\Support\Collection;
 use Livewire\Attributes\Computed;
 
 /**
- * Mentor work page (FR-MNT-04, FR-RPT-01/02, BR-ACT-05). Mobile-first cards.
+ * Mentor work page (FR-MNT-04, FR-RPT-01/02). Mobile-first cards. Mentors report progress
+ * but do not change schedules (owner decision 28 Nov 2026).
  *
  * Records are loaded in computed properties (not public state) and every
  * action re-resolves its record through the scoped query, then the domain
@@ -117,33 +116,6 @@ class KegiatanSaya extends Page
                     (string) $data['catatan'],
                     isset($data['version']) ? (int) $data['version'] : null,
                 ), 'Status kegiatan diperbarui');
-
-                unset($this->perluPembaruan, $this->mendatang, $this->riwayat);
-            });
-    }
-
-    public function rescheduleAction(): Action
-    {
-        return Action::make('reschedule')
-            ->label('Jadwal Ulang')
-            ->icon(Heroicon::OutlinedCalendar)
-            ->color('gray')
-            ->modalHeading('Jadwal Ulang Kegiatan')
-            ->modalWidth(Width::Large)
-            ->modalSubmitActionLabel('Simpan')
-            ->fillForm(fn (array $arguments) => RescheduleFormSchema::fill($this->resolve($arguments, 'kegiatan.reschedule')))
-            ->schema(RescheduleFormSchema::components())
-            ->action(function (Action $action, array $data, array $arguments): void {
-                $kegiatan = $this->resolve($arguments, 'kegiatan.reschedule');
-                $input = RescheduleFormSchema::input($data);
-
-                RunsDomainAction::run($action, fn () => app(RescheduleKegiatan::class)->handle(
-                    auth()->user(),
-                    $kegiatan,
-                    $input,
-                    (string) ($input['alasan'] ?? ''),
-                    isset($input['version']) ? (int) $input['version'] : null,
-                ), 'Jadwal diperbarui');
 
                 unset($this->perluPembaruan, $this->mendatang, $this->riwayat);
             });

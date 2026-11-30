@@ -170,14 +170,14 @@ test('AC-AUTH-03 a session of a deactivated account loses panel access', functio
     $this->actingAs($user)->get('/admin')->assertForbidden();
 });
 
-test('first login redirects to the profile until the password is changed', function () {
+test('TD-09 changing the initial password is optional: no redirect and no obligation notice', function () {
     $user = User::factory()->mentor()->create(['wajib_ganti_password' => true]);
 
-    $this->actingAs($user)->get('/mentor/kegiatan-saya')->assertRedirect('/mentor/profile');
-    $this->actingAs($user)->get('/mentor/profile')->assertOk()->assertSee('wajib mengganti password awal');
+    $this->actingAs($user)->get('/mentor/kegiatan-saya')->assertOk();
+    $this->actingAs($user)->get('/mentor/profile')->assertOk()->assertDontSee('wajib mengganti password');
 });
 
-test('FR-AUTH-03 the profile page changes the own password and clears the obligation', function () {
+test('FR-AUTH-03 the profile page changes the own password and clears the initial-password flag', function () {
     $user = User::factory()->mentor()->create(['wajib_ganti_password' => true]);
     $this->actingAs($user);
     Filament::setCurrentPanel('mentor');

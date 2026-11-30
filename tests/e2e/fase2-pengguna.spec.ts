@@ -44,11 +44,12 @@ test('superadmin creates a mentor who must change the initial password, then dea
     await expect(admin.getByRole('cell', { name: email })).toBeVisible();
     await admin.screenshot({ path: 'storage/e2e/fase2-pengguna-list.png', fullPage: true });
 
-    // First login is forced to the profile page.
+    // Changing the initial password is optional; the mentor may still do it from the profile page.
     const mentor = await newPage(browser);
     await login(mentor, 'mentor', email, 'awalan123');
-    await mentor.waitForURL(/\/mentor\/profile$/);
-    await expect(mentor.getByText('wajib mengganti password awal')).toBeVisible();
+    await mentor.waitForURL((url) => !url.pathname.endsWith('/login'));
+    await expect(mentor).not.toHaveURL(/\/mentor\/profile$/);
+    await mentor.goto('/mentor/profile');
 
     await mentor.getByRole('textbox', { name: 'Password saat ini' }).fill('awalan123');
     await mentor.getByRole('textbox', { name: /^Password baru/ }).fill('rahasiaBaru9');
@@ -56,7 +57,7 @@ test('superadmin creates a mentor who must change the initial password, then dea
     await mentor.getByRole('button', { name: 'Simpan' }).click();
     await mentor.waitForURL((url) => !url.pathname.endsWith('/profile'));
 
-    // The obligation is gone and the session is still valid.
+    // The session is still valid after the change.
     await mentor.goto('/mentor/kegiatan-saya');
     await expect(mentor).toHaveURL(/\/mentor\/kegiatan-saya$/);
     await expect(mentor.getByRole('heading', { name: 'Perlu Pembaruan' })).toBeVisible();

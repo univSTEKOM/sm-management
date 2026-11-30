@@ -56,9 +56,8 @@
 
         <div class="kal-legend mb-3 flex flex-wrap gap-4 text-xs">
             <span class="inline-flex items-center gap-1"><i class="kal-dot" style="background: {{ \App\Domain\Jadwal\Support\KalenderEvent::WARNA_AWAL }}"></i> Pelatihan Awal</span>
-            <span class="inline-flex items-center gap-1"><i class="kal-dot" style="background: {{ \App\Domain\Jadwal\Support\KalenderEvent::WARNA_TL }}"></i> Tindak Lanjut</span>
-            <span class="inline-flex items-center gap-1"><i class="kal-dot" style="background: {{ \App\Domain\Jadwal\Support\KalenderEvent::WARNA_BATAL }}"></i> Dibatalkan</span>
-        </div>
+            <span class="inline-flex items-center gap-1"><i class="kal-dot" style="background: {{ \App\Domain\Jadwal\Support\KalenderEvent::WARNA_TL }}"></i> Pelatihan Sekolah Mantap</span>
+            <span class="inline-flex items-center gap-1"><i class="kal-dot" style="background: {{ \App\Domain\Jadwal\Support\KalenderEvent::WARNA_BATAL }}"></i> Dibatalkan</span>        </div>
 
         {{-- Narrow screens start on the agenda view (month grids are unreadable at 360px). --}}
         <div

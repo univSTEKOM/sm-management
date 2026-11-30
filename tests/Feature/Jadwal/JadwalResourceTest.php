@@ -8,6 +8,7 @@
 use App\Domain\Master\Models\AppSetting;
 use App\Domain\Master\Models\Cabang;
 use App\Domain\Master\Models\JenisKegiatan;
+use App\Domain\Master\Models\KategoriPelatihan;
 use App\Domain\Master\Models\MetodeKegiatan;
 use App\Domain\Shared\Enums\PosisiTahap;
 use App\Domain\Shared\Enums\StatusKegiatan;
@@ -132,9 +133,9 @@ describe('cross-school schedule list', function () {
 });
 
 describe('school page actions', function () {
-    test('Admin Cabang schedules the initial training: fixed method and location, hidden once one exists', function () {
+    test('Admin Pusat schedules the initial training: fixed method and location, hidden once one exists', function () {
         $sekolah = Fixtures::sekolah($this->cabangA, $this->mentor);
-        ($this->panel)($this->acA);
+        ($this->panel)($this->ap);
         $args = ['ownerRecord' => $sekolah, 'pageClass' => ViewSekolah::class];
 
         Livewire::test(KegiatanAwalRelationManager::class, $args)
@@ -164,33 +165,21 @@ describe('school page actions', function () {
         $this->actingAs($this->acB)->get("/admin/sekolah/{$this->sekolahA->id}")->assertNotFound();
     });
 
-    test('AC-JTL-02 an admin adds an online session; the next number is 2 and the composition shows', function () {
+    test('AC-JTL-02 the Sekolah Mantap tab creates programme data only; no session is scheduled yet', function () {
         ($this->panel)($this->ap);
-        $args = ($this->rmArgs)();
-
-        Livewire::test(KegiatanTlRelationManager::class, $args)
-            ->callTableAction('tambahSesi', data: [
-                'tanggal' => now()->addWeeks(2)->toDateString(), 'waktu_mulai' => '13:00', 'waktu_selesai' => '15:00',
-                'jenis_kegiatan_id' => $this->jenis->id, 'metode_id' => $this->online->id, 'tautan_pertemuan' => 'https://meet.example.test/x',
-            ])
-            ->assertNotified('Sesi ditambahkan')
-            ->assertSee('Online 2 · Offline 0 (acuan juklak 4+1)');
-
-        expect($this->sekolahA->kegiatan()->where('urutan', 2)->where('tahap', 'tindak_lanjut')->value('nama_sesi'))->toBe('Sesi 2');
-    });
-
-    test('AC-JTL-09 offline without a location is refused in the form', function () {
-        ($this->panel)($this->ap);
+        $kelas = KategoriPelatihan::create(['nama' => 'Literasi Digital']);
 
         Livewire::test(KegiatanTlRelationManager::class, ($this->rmArgs)())
-            ->callTableAction('tambahSesi', data: [
-                'tanggal' => now()->addWeeks(2)->toDateString(), 'waktu_mulai' => '13:00', 'waktu_selesai' => '15:00',
-                'jenis_kegiatan_id' => $this->jenis->id, 'metode_id' => $this->offline->id,
-            ])
-            ->assertHasTableActionErrors(['lokasi' => 'required']);
+            ->callTableAction('buatProgram', data: ['kategori_id' => $kelas->id, 'mentor_id' => $this->mentor->id])
+            ->assertHasNoTableActionErrors();
+
+        $program = ProgramMantap::sole();
+        expect($program->sekolah_id)->toBe($this->sekolahA->id)
+            ->and($program->status)->toBe(StatusProgram::MenungguKoordinasi)
+            ->and($program->kegiatan()->count())->toBe(0);
     });
 
-    test('executor and detail actions follow the matrix: Admin Pusat both, Admin Cabang detail only', function () {
+    test('schedule actions follow the matrix: Admin Pusat has them all, Admin Cabang only reads', function () {
         ($this->panel)($this->ap);
         Livewire::test(KegiatanTlRelationManager::class, ($this->rmArgs)())
             ->assertTableActionVisible('tunjukPelaksana', $this->tlA)->assertTableActionVisible('ubahDetail', $this->tlA)
@@ -198,12 +187,13 @@ describe('school page actions', function () {
 
         ($this->panel)($this->acA);
         Livewire::test(KegiatanTlRelationManager::class, ($this->rmArgs)())
-            ->assertTableActionHidden('tunjukPelaksana', $this->tlA)->assertTableActionVisible('ubahDetail', $this->tlA)
-            ->assertTableActionVisible('reschedule', $this->tlA);
+            ->assertTableActionHidden('buatProgram')
+            ->assertTableActionHidden('tunjukPelaksana', $this->tlA)->assertTableActionHidden('ubahDetail', $this->tlA)
+            ->assertTableActionHidden('reschedule', $this->tlA)->assertTableActionVisible('riwayatJadwal', $this->tlA);
     });
 
     test('AC-JTL-05 renaming a session from the table keeps its number', function () {
-        ($this->panel)($this->acA);
+        ($this->panel)($this->ap);
 
         Livewire::test(KegiatanTlRelationManager::class, ($this->rmArgs)())
             ->callTableAction('ubahDetail', $this->tlA, data: ['nama_sesi' => 'Workshop Offline', 'jenis_kegiatan_id' => $this->jenis->id, 'keterangan' => 'x', 'version' => $this->tlA->version])
@@ -230,41 +220,10 @@ describe('school page actions', function () {
 });
 
 describe('mentor panel', function () {
-    test('AC-JTL-10 the responsible mentor adds a session for the school; another mentor cannot', function () {
+    test('the mentor gets no schedule action on the school page', function () {
         ($this->panel)($this->mentor, 'mentor');
-
         Livewire::test(MentorViewSekolah::class, ['record' => $this->sekolahA->getRouteKey()])
-            ->assertActionVisible('tambahSesi')
-            ->callAction('tambahSesi', data: [
-                'tanggal' => now()->addWeeks(2)->toDateString(), 'waktu_mulai' => '13:00', 'waktu_selesai' => '15:00',
-                'jenis_kegiatan_id' => $this->jenis->id, 'metode_id' => $this->online->id, 'tautan_pertemuan' => 'https://meet.example.test/m',
-            ])
-            ->assertNotified('Sesi ditambahkan');
-
-        expect($this->sekolahA->kegiatan()->where('tahap', 'tindak_lanjut')->count())->toBe(2)
-            ->and($this->ap->notifications()->count())->toBe(1);
-
-        ($this->panel)($this->mentorLain, 'mentor');
-        Livewire::test(MentorViewSekolah::class, ['record' => $this->sekolahA->getRouteKey()])->assertActionHidden('tambahSesi');
-    });
-
-    test('AC-JTL-13 the add button disappears for the mentor once Admin Pusat has set the last session', function () {
-        $this->tlA->forceFill(['is_sesi_terakhir' => true])->save();
-        ($this->panel)($this->mentor, 'mentor');
-
-        $page = Livewire::test(MentorViewSekolah::class, ['record' => $this->sekolahA->getRouteKey()]);
-        // The domain refuses the request even when the button is forced (403).
-        $page->callAction('tambahSesi', data: [
-            'tanggal' => now()->addWeeks(2)->toDateString(), 'waktu_mulai' => '13:00', 'waktu_selesai' => '15:00',
-            'jenis_kegiatan_id' => $this->jenis->id, 'metode_id' => $this->online->id, 'tautan_pertemuan' => 'https://meet.example.test/m',
-        ]);
-
-        expect($this->sekolahA->kegiatan()->where('tahap', 'tindak_lanjut')->count())->toBe(1);
-    });
-
-    test('a mentor never gets the initial training action or executor action', function () {
-        ($this->panel)($this->mentor, 'mentor');
-
-        Livewire::test(MentorViewSekolah::class, ['record' => $this->sekolahA->getRouteKey()])->assertActionDoesNotExist('tambahAwal');
+            ->assertActionDoesNotExist('tambahAwal')
+            ->assertActionDoesNotExist('buatProgram');
     });
 });

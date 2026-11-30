@@ -3,6 +3,7 @@
 namespace App\Domain\Jadwal\Support;
 
 use App\Domain\Master\Models\MetodeKegiatan;
+use App\Domain\Program\Models\ProgramMantap;
 use App\Domain\Sekolah\Models\Sekolah;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
 use App\Models\User;
@@ -40,7 +41,7 @@ final class KegiatanRules
         ])->validate();
     }
 
-    /** BR-ACT-10: offline needs a location, online needs a meeting link. */
+    /** BR-ACT-10 (initial training only): offline needs a location, online needs a meeting link. */
     public static function assertMethodFields(MetodeKegiatan $metode, ?string $lokasi, ?string $tautan): void
     {
         if ($metode->butuh_lokasi && blank($lokasi)) {
@@ -63,17 +64,45 @@ final class KegiatanRules
         return $mentor;
     }
 
-    /** Executor is the responsible mentor unless an admin designates another (PRD 13.4 input). */
-    public static function resolveExecutor(User $actor, Sekolah $sekolah, ?int $requestedId): array
+    /**
+     * Executor of a programme session: the programme mentor unless an admin designates another.
+     *
+     * @return array{0: int, 1: bool}
+     */
+    public static function resolveProgramExecutor(User $actor, Sekolah $sekolah, ProgramMantap $program, ?int $requestedId): array
+    {
+        $pelaksana = $requestedId ?? (int) $program->mentor_id;
+
+        if ($pelaksana !== (int) $program->mentor_id) {
+            Gate::forUser($actor)->authorize('assignPelaksanaBaru', $sekolah);
+        }
+
+        self::activeMentor($pelaksana);
+
+        return [$pelaksana, $pelaksana !== (int) $sekolah->penugasanAktif()->first()?->mentor_id];
+    }
+
+    /**
+     * Executor is the responsible mentor unless an admin designates another (PRD 13.4 input).
+     * A follow-up session requires a responsible mentor; the initial training does not
+     * (owner decision 28 Nov 2026), so it may be left without an executor.
+     *
+     * @return array{0: int|null, 1: bool} executor id, and whether it differs from the responsible mentor
+     */
+    public static function resolveExecutor(User $actor, Sekolah $sekolah, ?int $requestedId, bool $wajibPenanggungJawab = true): array
     {
         $penanggungJawab = $sekolah->penugasanAktif()->first()?->mentor_id;
 
-        if ($penanggungJawab === null) {
+        if ($penanggungJawab === null && $wajibPenanggungJawab) {
             throw DomainRuleViolation::withMessage('Sekolah belum memiliki mentor penanggung jawab.', 'mentor_pelaksana_id');
         }
 
-        if ($requestedId === null || $requestedId === (int) $penanggungJawab) {
-            return [(int) $penanggungJawab, false];
+        if ($requestedId === null) {
+            return [$penanggungJawab === null ? null : (int) $penanggungJawab, false];
+        }
+
+        if ($requestedId === (int) $penanggungJawab) {
+            return [$requestedId, false];
         }
 
         Gate::forUser($actor)->authorize('assignPelaksanaBaru', $sekolah);

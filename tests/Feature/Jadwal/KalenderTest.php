@@ -272,7 +272,7 @@ describe('the calendar is read-only: Jadwal Ulang is the only write path', funct
     });
 
     test('Jadwal Ulang from the calendar goes through the domain action: reason required, history and audit written', function () {
-        ($this->panel)($this->acA);
+        ($this->panel)($this->ap);
         Livewire::test(KalenderJadwalWidget::class)->callAction('reschedule', ['tanggal' => '2026-12-18', 'alasan' => ''], ['kegiatan' => $this->awalA->id])->assertHasActionErrors(['alasan']);
         expect($this->awalA->fresh()->tanggal->toDateString())->toBe('2026-12-15');
 
@@ -283,7 +283,7 @@ describe('the calendar is read-only: Jadwal Ulang is the only write path', funct
             ->and(DB::table('audit_log')->where('aksi', 'like', 'kegiatan.reschedule%')->count())->toBeGreaterThan(0);
     });
 
-    test('Admin Cabang cannot reschedule another branch from the calendar (404, nothing changes)', function () {
+    test('Admin Cabang cannot reschedule from the calendar (404, nothing changes)', function () {
         ($this->panel)($this->acA);
 
         Livewire::test(KalenderJadwalWidget::class)->call('mountAction', 'reschedule', ['kegiatan' => $this->tlB->id])->assertStatus(404);
@@ -292,22 +292,20 @@ describe('the calendar is read-only: Jadwal Ulang is the only write path', funct
             ->and(KegiatanJadwalRiwayat::query()->where('kegiatan_id', $this->tlB->id)->count())->toBe(0);
     });
 
-    test('a mentor reschedules only own activities; another mentor activity resolves to 404', function () {
+    test('a mentor cannot reschedule from the calendar, not even own activities', function () {
         ($this->panel)($this->mentor, 'mentor');
 
-        Livewire::test(KalenderJadwalWidget::class)
-            ->callAction('reschedule', ['tanggal' => '2026-12-19', 'alasan' => 'Bentrok'], ['kegiatan' => $this->awalA->id])->assertHasNoActionErrors();
-        expect($this->awalA->fresh()->tanggal->toDateString())->toBe('2026-12-19');
+        Livewire::test(KalenderJadwalWidget::class)->call('mountAction', 'reschedule', ['kegiatan' => $this->awalA->id])->assertStatus(404);
 
-        Livewire::test(KalenderJadwalWidget::class)->call('mountAction', 'reschedule', ['kegiatan' => $this->tlB->id])->assertStatus(404);
-        expect($this->tlB->fresh()->tanggal->toDateString())->toBe('2026-12-16');
+        expect($this->awalA->fresh()->tanggal->toDateString())->toBe('2026-12-15')
+            ->and(KegiatanJadwalRiwayat::query()->count())->toBe(0);
     });
 
     test('a finished or cancelled activity cannot be rescheduled from the calendar (Policy)', function () {
         $selesai = Fixtures::kegiatan($this->sekolahA, $this->mentor, ['tanggal' => '2026-12-22', 'status' => StatusKegiatan::Selesai]);
-        ($this->panel)($this->acA);
+        ($this->panel)($this->ap);
 
-        expect(Gate::forUser($this->acA)->allows('reschedule', $selesai))->toBeFalse();
+        expect(Gate::forUser($this->ap)->allows('reschedule', $selesai))->toBeFalse();
         try {
             Livewire::test(KalenderJadwalWidget::class)->callAction('reschedule', ['tanggal' => '2026-12-23', 'alasan' => 'x'], ['kegiatan' => $selesai->id]);
         } catch (Throwable) {

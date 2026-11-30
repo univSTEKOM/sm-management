@@ -50,26 +50,17 @@
                                 <dt class="sr-only">Waktu</dt>
                                 <dd>{{ substr($kegiatan->waktu_mulai, 0, 5) }}–{{ substr($kegiatan->waktu_selesai, 0, 5) }} WIB · {{ $kegiatan->metode->nama }}</dd>
                             </div>
-                            @if ($kegiatan->lokasi)
-                                <div class="flex gap-2 sm:col-span-2">
-                                    <dt class="sr-only">Lokasi</dt>
-                                    <dd class="break-words">{{ $kegiatan->lokasi }}</dd>
-                                </div>
-                            @endif
-                            @if ($kegiatan->tautan_pertemuan)
-                                <div class="flex gap-2 sm:col-span-2">
-                                    <dt class="sr-only">Tautan</dt>
-                                    <dd class="min-w-0 truncate">
-                                        <a href="{{ $kegiatan->tautan_pertemuan }}" target="_blank" rel="noopener noreferrer" class="text-primary-600 underline dark:text-primary-400">Buka tautan pertemuan</a>
-                                    </dd>
-                                </div>
-                            @endif
+                            <div class="flex flex-col gap-1 sm:col-span-2">
+                                <dt class="sr-only">Lokasi dan tautan</dt>
+                                <dd class="flex min-w-0 flex-col gap-1">
+                                    <x-kegiatan-teknis :kegiatan="$kegiatan" />
+                                </dd>
+                            </div>
                         </dl>
 
                         @if ($kegiatan->status->isOpen())
-                            <div class="grid grid-cols-2 gap-2 [&_.fi-btn]:min-h-11 [&_.fi-btn]:w-full [&_.fi-btn]:justify-center">
+                            <div class="grid grid-cols-1 gap-2 [&_.fi-btn]:min-h-11 [&_.fi-btn]:w-full [&_.fi-btn]:justify-center">
                                 {{ ($this->reportAction)(['kegiatan' => $kegiatan->id]) }}
-                                {{ ($this->rescheduleAction)(['kegiatan' => $kegiatan->id]) }}
                             </div>
                         @endif
                     </article>

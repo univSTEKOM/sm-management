@@ -70,7 +70,7 @@ class SekolahResource extends Resource
             ->columns([
                 TextColumn::make('nama')->label('Nama sekolah')->searchable()->sortable()->wrap()
                     ->description(fn (Sekolah $record) => $record->kabupatenKota->nama),
-                TextColumn::make('jenjang')->badge()->color(fn (Jenjang $state) => $state->color()),
+                TextColumn::make('jenjang')->badge()->color(fn (Jenjang $state) => $state->color())->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('status_pelatihan')->label('Status')->badge()
                     ->state(fn (Sekolah $record) => $record->statusPelatihan()->label())
                     ->color(fn (Sekolah $record) => $record->statusPelatihan()->color()),
@@ -82,7 +82,7 @@ class SekolahResource extends Resource
                 TextColumn::make('narahubungUtama.nama')->label('Narahubung')->placeholder('-')
                     ->description(fn (Sekolah $record) => $record->narahubungUtama?->nomor_wa)
                     ->url(fn (Sekolah $record) => $record->narahubungUtama?->waUrl(), shouldOpenInNewTab: true),
-                TextColumn::make('sertifikat')->label('Sertifikat Awal / TL')
+                TextColumn::make('sertifikat')->label('Sertifikat Awal / PSM')
                     ->state(fn (Sekolah $record) => $record->statusSertifikat(Tahap::Awal)->label().' / '.$record->statusSertifikat(Tahap::TindakLanjut)->label()),
             ])
             ->filters([

@@ -35,9 +35,8 @@ class KegiatanRelationManager extends RelationManager
                 TextColumn::make('tahap')->badge()->formatStateUsing(fn (Tahap $state) => $state->label())->color(fn (Tahap $state) => $state->color()),
                 TextColumn::make('nama_sesi')->label('Sesi'),
                 TextColumn::make('tanggal')->date('d M Y'),
-                TextColumn::make('waktu_mulai')->label('Waktu')->formatStateUsing(fn ($state, Kegiatan $record) => substr((string) $state, 0, 5).'–'.substr((string) $record->waktu_selesai, 0, 5)),
                 TextColumn::make('metode.nama')->label('Metode'),
-                TextColumn::make('mentorPelaksana.name')->label('Mentor pelaksana'),
+                TextColumn::make('mentorPelaksana.name')->label('Mentor pelaksana')->placeholder('-'),
                 TextColumn::make('status')->badge()->formatStateUsing(fn (StatusKegiatan $state) => $state->label())->color(fn (StatusKegiatan $state) => $state->color()),
             ])
             ->filters([

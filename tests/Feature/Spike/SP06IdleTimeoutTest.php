@@ -188,7 +188,7 @@ test('IT-09 mounting an action counts as activity', function () {
     expect(idleStamp())->toBe(now()->getTimestamp());
 });
 
-test('IT-10 mentor reschedule submission counts as activity', function () {
+test('IT-10 mentor report submission counts as activity', function () {
     $mentor = User::factory()->mentor()->create();
     $sekolah = Fixtures::sekolah(Cabang::factory()->create(), $mentor);
     $kegiatan = Fixtures::kegiatan($sekolah, $mentor);
@@ -197,18 +197,17 @@ test('IT-10 mentor reschedule submission counts as activity', function () {
 
     $this->travel(20)->minutes();
     $mounted = idleLivewire($this, [LivewireHttp::component($snapshot, [], [
-        LivewireHttp::call('mountAction', ['reschedule', ['kegiatan' => $kegiatan->id]]),
+        LivewireHttp::call('mountAction', ['report', ['kegiatan' => $kegiatan->id]]),
     ])])->assertOk();
 
     $this->travel(5)->minutes();
     idleLivewire($this, [LivewireHttp::component($mounted->json('components.0.snapshot'), [
-        'mountedActions.0.data.tanggal' => now()->addDays(10)->toDateString(),
-        'mountedActions.0.data.alasan' => 'Sekolah meminta perubahan',
+        'mountedActions.0.data.status' => 'sedang_berlangsung',
+        'mountedActions.0.data.catatan' => 'Sekolah sudah dihubungi',
     ], [LivewireHttp::call('callMountedAction')])])->assertOk();
 
     expect(idleStamp())->toBe(now()->getTimestamp())
-        ->and($kegiatan->fresh()->tanggal->toDateString())->toBe(now()->addDays(10)->toDateString())
-        ->and($kegiatan->riwayatJadwal()->count())->toBe(1);
+        ->and($kegiatan->fresh()->status->value)->toBe('sedang_berlangsung');
 });
 
 test('IT-11 table interaction (search update) counts as activity', function () {

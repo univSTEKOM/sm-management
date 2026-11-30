@@ -33,12 +33,10 @@ test('Kegiatan Saya is usable on a 360px phone', async ({ page }) => {
 
     const firstCard = cards.first();
     const statusButton = firstCard.getByRole('button', { name: 'Perbarui Status' });
-    const rescheduleButton = firstCard.getByRole('button', { name: 'Jadwal Ulang' });
-
-    for (const button of [statusButton, rescheduleButton]) {
-        const box = await button.boundingBox();
-        expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
-    }
+    // Mentors report progress only; Admin Pusat changes schedules.
+    await expect(page.getByRole('button', { name: 'Jadwal Ulang' })).toHaveCount(0);
+    const box = await statusButton.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
 
     await page.screenshot({ path: 'storage/e2e/sp04-kegiatan-saya-360.png', fullPage: true });
 
@@ -58,23 +56,4 @@ test('Kegiatan Saya is usable on a 360px phone', async ({ page }) => {
 
     await expect(page.getByText('Status kegiatan diperbarui')).toBeVisible();
     await expect(firstCard.getByText('Sedang Berlangsung')).toBeVisible();
-});
-
-test('reschedule from the phone records the change', async ({ page }) => {
-    await loginAsMentor(page);
-    await page.goto('/mentor/kegiatan-saya');
-
-    const card = page.getByTestId('kartu-kegiatan').filter({ hasText: 'Sesi 1' });
-    await card.getByRole('button', { name: 'Jadwal Ulang' }).click();
-
-    const modal = page.getByRole('dialog');
-    await expect(modal.getByText('Jadwal Ulang Kegiatan')).toBeVisible();
-    expect(await hasNoHorizontalScroll(page)).toBe(true);
-
-    await modal.getByLabel('Lokasi').fill('Ruang Aula');
-    await modal.getByLabel('Alasan perubahan').fill('Sekolah meminta pindah ruangan.');
-    await modal.getByRole('button', { name: 'Simpan' }).click();
-
-    await expect(page.getByText('Jadwal diperbarui')).toBeVisible();
-    await expect(card.getByText('Ruang Aula')).toBeVisible();
 });

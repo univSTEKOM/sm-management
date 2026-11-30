@@ -4,7 +4,6 @@ namespace App\Filament\Support;
 
 use App\Domain\Jadwal\Models\Kegiatan;
 use App\Domain\Master\Models\MetodeKegiatan;
-use App\Domain\Shared\Enums\Role;
 use App\Domain\Shared\Enums\Tahap;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
@@ -13,7 +12,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
 
-/** Shared "Jadwal Ulang" form for both panels. Rules are enforced in RescheduleKegiatan. */
+/** Shared "Jadwal Ulang" form (schedule tables and calendar). Rules are enforced in RescheduleKegiatan. */
 final class RescheduleFormSchema
 {
     /** @return array<int, mixed> */
@@ -26,7 +25,7 @@ final class RescheduleFormSchema
             Select::make('metode_id')
                 ->label('Metode')
                 ->options(fn () => MetodeKegiatan::query()->where('aktif', true)->pluck('nama', 'id')->all())
-                ->visible(fn (?Kegiatan $record) => auth()->user()?->role !== Role::Mentor && $record?->tahap !== Tahap::Awal),
+                ->visible(fn (?Kegiatan $record) => $record?->tahap !== Tahap::Awal),
             TextInput::make('lokasi')->maxLength(1000),
             TextInput::make('tautan_pertemuan')->label('Tautan pertemuan')->url()->maxLength(1000),
             Textarea::make('alasan')->label('Alasan perubahan')->required(),

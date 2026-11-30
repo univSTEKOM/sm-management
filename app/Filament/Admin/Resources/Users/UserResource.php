@@ -79,7 +79,7 @@ class UserResource extends Resource
                 ->revealable()
                 ->required()
                 ->minLength(8)
-                ->helperText('Pengguna wajib menggantinya saat login pertama.')
+                ->helperText('Pengguna dapat menggantinya lewat menu Profil.')
                 ->visibleOn('create'),
         ]);
     }
@@ -116,7 +116,7 @@ class UserResource extends Resource
                     ->icon(Heroicon::OutlinedKey)
                     ->color('gray')
                     ->visible(fn (User $record) => Gate::allows('resetPassword', $record))
-                    ->modalDescription('Semua sesi pengguna akan diakhiri dan ia wajib mengganti password saat login berikutnya.')
+                    ->modalDescription('Semua sesi pengguna akan diakhiri. Berikan password sementara ini kepada pengguna.')
                     ->schema([
                         TextInput::make('password')
                             ->label('Password sementara')

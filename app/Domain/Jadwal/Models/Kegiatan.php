@@ -4,6 +4,7 @@ namespace App\Domain\Jadwal\Models;
 
 use App\Domain\Master\Models\JenisKegiatan;
 use App\Domain\Master\Models\MetodeKegiatan;
+use App\Domain\Program\Models\ProgramMantap;
 use App\Domain\Sekolah\Models\Sekolah;
 use App\Domain\Shared\Enums\StatusKegiatan;
 use App\Domain\Shared\Enums\Tahap;
@@ -34,7 +35,12 @@ use Illuminate\Support\Carbon;
  * @property string $waktu_selesai
  * @property string|null $lokasi
  * @property string|null $tautan_pertemuan
- * @property int $mentor_pelaksana_id
+ * @property string|null $tautan_pendaftaran
+ * @property string|null $tautan_presensi
+ * @property string|null $tautan_zoom
+ * @property int|null $mentor_pelaksana_id
+ * @property int|null $program_id
+ * @property-read ProgramMantap|null $program
  * @property StatusKegiatan $status
  * @property bool $is_sesi_terakhir
  * @property int $version
@@ -68,6 +74,12 @@ class Kegiatan extends Model
     public function jenisKegiatan(): BelongsTo
     {
         return $this->belongsTo(JenisKegiatan::class);
+    }
+
+    /** @return BelongsTo<ProgramMantap, $this> */
+    public function program(): BelongsTo
+    {
+        return $this->belongsTo(ProgramMantap::class, 'program_id');
     }
 
     /** @return BelongsTo<MetodeKegiatan, $this> */

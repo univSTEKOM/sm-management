@@ -4,13 +4,11 @@ namespace App\Filament\Support;
 
 use App\Domain\Jadwal\Actions\AssignPelaksanaKegiatan;
 use App\Domain\Jadwal\Actions\CreateJadwalAwal;
-use App\Domain\Jadwal\Actions\CreateSesiTindakLanjut;
 use App\Domain\Jadwal\Actions\UpdateKegiatanDetail;
 use App\Domain\Jadwal\Models\Kegiatan;
 use App\Domain\Jadwal\Models\KegiatanJadwalRiwayat;
 use App\Domain\Master\Models\AppSetting;
 use App\Domain\Master\Models\JenisKegiatan;
-use App\Domain\Master\Models\MetodeKegiatan;
 use App\Domain\Sekolah\Models\Sekolah;
 use App\Domain\Shared\Enums\Role;
 use App\Domain\Shared\Enums\StatusKegiatan;
@@ -25,15 +23,15 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
-use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\HtmlString;
 
 /**
  * Filament actions for creating and maintaining schedules. They only collect input and call the
- * domain actions (CreateJadwalAwal, CreateSesiTindakLanjut, AssignPelaksanaKegiatan, UpdateKegiatanDetail);
- * every rule and authorization check lives there. Shared by both panels.
+ * domain actions (CreateJadwalAwal, AssignPelaksanaKegiatan, UpdateKegiatanDetail). Follow-up sessions
+ * are created from their programme (ProgramMantapActions);
+ * every rule and authorization check lives there.
  */
 final class JadwalActions
 {
@@ -51,39 +49,14 @@ final class JadwalActions
                     ->content(fn () => 'Offline — '.AppSetting::get(AppSetting::LOKASI_KAMPUS_PUSAT, '(lokasi kampus pusat belum diatur)')),
                 ...self::waktuFields(),
                 TextInput::make('detail_lokasi')->label('Detail ruang (opsional)')->maxLength(500),
+                TextInput::make('tautan_pendaftaran')->label('Link Registrasi')->url()->maxLength(1000),
+                TextInput::make('tautan_presensi')->label('Link Presensi')->url()->maxLength(1000),
+                TextInput::make('tautan_zoom')->label('Link Zoom')->url()->maxLength(1000),
                 ...self::pelaksanaField($sekolah),
                 Textarea::make('keterangan')->label('Keterangan')->rows(2),
             ])
             ->action(function (Action $action, array $data) use ($sekolah, $after) {
                 RunsDomainAction::run($action, fn () => app(CreateJadwalAwal::class)->handle(auth()->user(), $sekolah(), self::input($data)), 'Jadwal pelatihan awal dibuat');
-                $after?->__invoke();
-            });
-    }
-
-    /** @param  Closure(): Sekolah  $sekolah */
-    public static function tambahSesi(Closure $sekolah, ?Closure $after = null): Action
-    {
-        return Action::make('tambahSesi')
-            ->label('Tambah Sesi Tindak Lanjut')
-            ->icon('heroicon-o-plus')
-            ->visible(fn () => Gate::allows('createTl', $sekolah()))
-            ->modalDescription(fn () => $sekolah()->komposisiTl().'. Informasi saja, tidak ada batas jumlah atau komposisi sesi.')
-            ->schema([
-                TextInput::make('nama_sesi')->label('Nama sesi (opsional)')->placeholder('Kosongkan untuk "Sesi n"')->maxLength(150),
-                ...self::waktuFields(),
-                Select::make('metode_id')->label('Metode')->required()->live()
-                    ->options(fn () => MetodeKegiatan::query()->where('aktif', true)->orderBy('nama')->pluck('nama', 'id')->all()),
-                TextInput::make('lokasi')->label('Lokasi')->maxLength(1000)
-                    ->visible(fn (Get $get) => self::metode($get('metode_id'))?->butuh_lokasi === true)
-                    ->required(fn (Get $get) => self::metode($get('metode_id'))?->butuh_lokasi === true),
-                TextInput::make('tautan_pertemuan')->label('Tautan pertemuan')->url()->maxLength(1000)
-                    ->visible(fn (Get $get) => self::metode($get('metode_id'))?->butuh_tautan === true)
-                    ->required(fn (Get $get) => self::metode($get('metode_id'))?->butuh_tautan === true),
-                ...self::pelaksanaField($sekolah),
-                Textarea::make('keterangan')->label('Keterangan')->rows(2),
-            ])
-            ->action(function (Action $action, array $data) use ($sekolah, $after) {
-                RunsDomainAction::run($action, fn () => app(CreateSesiTindakLanjut::class)->handle(auth()->user(), $sekolah(), self::input($data)), 'Sesi ditambahkan');
                 $after?->__invoke();
             });
     }
@@ -116,6 +89,9 @@ final class JadwalActions
                 'nama_sesi' => $record->nama_sesi,
                 'jenis_kegiatan_id' => $record->jenis_kegiatan_id,
                 'keterangan' => $record->keterangan,
+                'tautan_pendaftaran' => $record->tautan_pendaftaran,
+                'tautan_presensi' => $record->tautan_presensi,
+                'tautan_zoom' => $record->tautan_zoom,
                 'version' => $record->version,
             ])
             ->schema(fn (Kegiatan $record) => [
@@ -125,6 +101,9 @@ final class JadwalActions
                 Select::make('jenis_kegiatan_id')->label('Jenis kegiatan')->required()
                     ->options(fn () => JenisKegiatan::query()->where('aktif', true)->orWhere('id', $record->jenis_kegiatan_id)->orderBy('nama')->pluck('nama', 'id')->all()),
                 Textarea::make('keterangan')->label('Keterangan')->rows(3),
+                TextInput::make('tautan_pendaftaran')->label('Link Registrasi')->url()->maxLength(1000),
+                TextInput::make('tautan_presensi')->label('Link Presensi')->url()->maxLength(1000),
+                TextInput::make('tautan_zoom')->label('Link Zoom')->url()->maxLength(1000),
                 Hidden::make('version'),
             ])
             ->action(function (Action $action, Kegiatan $record, array $data) {
@@ -170,7 +149,7 @@ final class JadwalActions
     }
 
     /** @return array<int, mixed> */
-    private static function waktuFields(): array
+    public static function waktuFields(): array
     {
         return [
             DatePicker::make('tanggal')->required(),
@@ -192,7 +171,7 @@ final class JadwalActions
         return [
             Select::make('mentor_pelaksana_id')->label('Mentor pelaksana')->searchable()
                 ->placeholder('Mentor penanggung jawab')
-                ->helperText('Kosongkan untuk memakai mentor penanggung jawab sekolah.')
+                ->helperText('Kosongkan untuk memakai mentor penanggung jawab sekolah, jika ada.')
                 ->options(fn () => self::mentorOptions()->all())
                 ->visible(fn () => Gate::allows('assignPelaksanaBaru', $sekolah())),
         ];
@@ -204,16 +183,11 @@ final class JadwalActions
         return User::query()->where('role', Role::Mentor->value)->where('aktif', true)->orderBy('name')->pluck('name', 'id');
     }
 
-    private static function metode(mixed $id): ?MetodeKegiatan
-    {
-        return filled($id) ? MetodeKegiatan::query()->find($id) : null;
-    }
-
     /**
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    private static function input(array $data): array
+    public static function input(array $data): array
     {
         foreach (['waktu_mulai', 'waktu_selesai'] as $key) {
             if (isset($data[$key])) {

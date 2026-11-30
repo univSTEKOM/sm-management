@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Domain\Jadwal\Models\Kegiatan;
 use App\Domain\Master\Models\AppSetting;
 use App\Domain\Master\Support\MasterRegistry;
+use App\Domain\Program\Models\ProgramMantap;
 use App\Domain\Sekolah\Models\NarahubungUsulan;
 use App\Domain\Sekolah\Models\Sekolah;
 use App\Http\Middleware\EnforceIdleTimeout;
@@ -14,6 +15,7 @@ use App\Policies\AppSettingPolicy;
 use App\Policies\KegiatanPolicy;
 use App\Policies\MasterDataPolicy;
 use App\Policies\NarahubungUsulanPolicy;
+use App\Policies\ProgramMantapPolicy;
 use App\Policies\SekolahPolicy;
 use App\Policies\UserPolicy;
 use App\Support\Audit\AuditWriter;
@@ -42,6 +44,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(NarahubungUsulan::class, NarahubungUsulanPolicy::class);
         Gate::policy(Sekolah::class, SekolahPolicy::class);
         Gate::policy(Kegiatan::class, KegiatanPolicy::class);
+        Gate::policy(ProgramMantap::class, ProgramMantapPolicy::class);
         Gate::policy(User::class, UserPolicy::class);
         Gate::policy(AppSetting::class, AppSettingPolicy::class);
 

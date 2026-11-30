@@ -10,6 +10,7 @@ use App\Domain\Sekolah\Models\Sekolah;
 use App\Domain\Shared\Enums\Jenjang;
 use App\Filament\Pages\DashboardSekolahMitra;
 use App\Filament\Widgets\KlasemenKategoriChart;
+use App\Filament\Widgets\ProgramMantapStats;
 use App\Filament\Widgets\SekolahMitraStats;
 use App\Filament\Widgets\SekolahMitraTable;
 use App\Models\User;
@@ -34,12 +35,12 @@ beforeEach(function () {
     };
 });
 
-test('sections are ordered: statistics, klasemen, then the school table', function () {
+test('sections are ordered: statistics, programme stages, klasemen, then the school table', function () {
     ($this->tampil)($this->ap);
 
     $widgets = Livewire::test(DashboardSekolahMitra::class)->instance()->getWidgets();
 
-    expect($widgets)->toBe([SekolahMitraStats::class, KlasemenKategoriChart::class, SekolahMitraTable::class])
+    expect($widgets)->toBe([SekolahMitraStats::class, ProgramMantapStats::class, KlasemenKategoriChart::class, SekolahMitraTable::class])
         ->and(Livewire::test(DashboardSekolahMitra::class)->instance()->getTitle())->toBe('Dashboard Sekolah Mitra');
 });
 

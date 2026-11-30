@@ -12,7 +12,6 @@ use App\Domain\Laporan\Actions\ReportKegiatan;
 use App\Domain\Laporan\Events\StatusKegiatanDiperbarui;
 use App\Domain\Laporan\Models\LaporanRevisi;
 use App\Domain\Master\Models\Cabang;
-use App\Domain\Master\Models\MetodeKegiatan;
 use App\Domain\Sertifikat\Models\Sertifikat;
 use App\Domain\Shared\Enums\PosisiTahap;
 use App\Domain\Shared\Enums\StatusKegiatan;
@@ -26,6 +25,7 @@ use Tests\Support\Fixtures;
 beforeEach(function () {
     $this->cabang = Cabang::factory()->create();
     $this->mentor = User::factory()->mentor()->create();
+    $this->ap = User::factory()->adminPusat()->create();
     $this->sekolah = Fixtures::sekolah($this->cabang, $this->mentor);
     $this->kegiatan = Fixtures::kegiatan($this->sekolah, $this->mentor);
 });
@@ -38,7 +38,7 @@ test('reschedule writes the schedule, a history version, an audit entry and an e
     Event::fake([JadwalDiubah::class]);
     $tanggalBaru = now()->addDays(14)->toDateString();
 
-    app(RescheduleKegiatan::class)->handle($this->mentor, $this->kegiatan, ['tanggal' => $tanggalBaru, 'waktu_mulai' => '13:00', 'waktu_selesai' => '15:00'], 'Sekolah ujian', 1);
+    app(RescheduleKegiatan::class)->handle($this->ap, $this->kegiatan, ['tanggal' => $tanggalBaru, 'waktu_mulai' => '13:00', 'waktu_selesai' => '15:00'], 'Sekolah ujian', 1);
 
     $kegiatan = $this->kegiatan->fresh();
     $riwayat = $kegiatan->riwayatJadwal()->sole();
@@ -50,49 +50,54 @@ test('reschedule writes the schedule, a history version, an audit entry and an e
         ->and($riwayat->alasan)->toBe('Sekolah ujian')
         ->and($riwayat->sesudah['waktu_mulai'])->toBe('13:00')
         ->and($riwayat->sebelum['tanggal'])->toBe($this->kegiatan->tanggal->toDateString())
-        ->and($audit->user_id)->toBe($this->mentor->id)
-        ->and($audit->role_saat_aksi)->toBe('mentor');
+        ->and($audit->user_id)->toBe($this->ap->id)
+        ->and($audit->role_saat_aksi)->toBe('admin_pusat');
 
     Event::assertDispatched(JadwalDiubah::class, fn (JadwalDiubah $e) => $e->kegiatan->is($kegiatan));
 });
 
 test('reschedule requires a reason', function () {
-    expect(fn () => app(RescheduleKegiatan::class)->handle($this->mentor, $this->kegiatan, ['tanggal' => now()->addDays(3)->toDateString()], '  '))
+    expect(fn () => app(RescheduleKegiatan::class)->handle($this->ap, $this->kegiatan, ['tanggal' => now()->addDays(3)->toDateString()], '  '))
         ->toThrow(ValidationException::class);
     expect($this->kegiatan->riwayatJadwal()->count())->toBe(0);
 });
 
-test('mentors cannot change fields outside the matrix (C-04)', function () {
-    $offline = MetodeKegiatan::firstOrCreate(['nama' => 'Offline'], ['butuh_lokasi' => true]);
+test('reschedule ignores fields that are not part of the schedule; mentors are refused', function () {
+    $tanggal = now()->addDays(5)->toDateString();
 
-    app(RescheduleKegiatan::class)->handle($this->mentor, $this->kegiatan, [
-        'tanggal' => now()->addDays(5)->toDateString(),
-        'metode_id' => $offline->id,
-        'status' => 'selesai',
-        'sekolah_id' => 999,
-    ], 'alasan');
+    expect(fn () => app(RescheduleKegiatan::class)->handle($this->mentor, $this->kegiatan, ['tanggal' => $tanggal], 'alasan'))
+        ->toThrow(AuthorizationException::class);
+
+    app(RescheduleKegiatan::class)->handle($this->ap, $this->kegiatan, ['tanggal' => $tanggal, 'status' => 'selesai', 'sekolah_id' => 999], 'alasan');
 
     $kegiatan = $this->kegiatan->fresh();
-    expect($kegiatan->metode_id)->toBe($this->kegiatan->metode_id)
-        ->and($kegiatan->status)->toBe(StatusKegiatan::BelumDimulai)
+    expect($kegiatan->status)->toBe(StatusKegiatan::BelumDimulai)
         ->and($kegiatan->sekolah_id)->toBe($this->sekolah->id);
 });
 
 test('finished or cancelled activities cannot be rescheduled (BR-ACT-11)', function () {
     $this->kegiatan->update(['status' => StatusKegiatan::Selesai]);
 
-    expect(fn () => app(RescheduleKegiatan::class)->handle($this->mentor, $this->kegiatan->fresh(), ['tanggal' => now()->addDay()->toDateString()], 'alasan'))
+    expect(fn () => app(RescheduleKegiatan::class)->handle($this->ap, $this->kegiatan->fresh(), ['tanggal' => now()->addDay()->toDateString()], 'alasan'))
         ->toThrow(AuthorizationException::class);
 });
 
 test('a stale version is rejected (E9)', function () {
-    expect(fn () => app(RescheduleKegiatan::class)->handle($this->mentor, $this->kegiatan, ['tanggal' => now()->addDays(2)->toDateString()], 'alasan', 99))
+    expect(fn () => app(RescheduleKegiatan::class)->handle($this->ap, $this->kegiatan, ['tanggal' => now()->addDays(2)->toDateString()], 'alasan', 99))
         ->toThrow(ValidationException::class);
 });
 
-test('online sessions need a meeting link', function () {
-    expect(fn () => app(RescheduleKegiatan::class)->handle($this->mentor, $this->kegiatan, ['tautan_pertemuan' => null], 'alasan'))
+test('an online initial training keeps needing a meeting link when rescheduled (BR-ACT-10)', function () {
+    $this->kegiatan->update(['tahap' => Tahap::Awal]);
+
+    expect(fn () => app(RescheduleKegiatan::class)->handle($this->ap, $this->kegiatan->fresh(), ['tautan_pertemuan' => null], 'alasan'))
         ->toThrow(ValidationException::class);
+});
+
+test('AC-JTL-09 the meeting link of a follow-up session may be cleared', function () {
+    app(RescheduleKegiatan::class)->handle($this->ap, $this->kegiatan, ['tautan_pertemuan' => null], 'Tautan belum tersedia');
+
+    expect($this->kegiatan->fresh()->tautan_pertemuan)->toBeNull();
 });
 
 test('superadmin and admin cabang cannot write mentor reports (matrix)', function () {

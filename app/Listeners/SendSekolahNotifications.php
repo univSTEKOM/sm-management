@@ -8,6 +8,9 @@ use App\Domain\Jadwal\Events\PelaksanaDitunjuk;
 use App\Domain\Jadwal\Models\Kegiatan;
 use App\Domain\Mentor\Events\MentorDitugaskan;
 use App\Domain\Mentor\Models\PenugasanMentor;
+use App\Domain\Program\Events\KoordinasiDilaporkan;
+use App\Domain\Program\Events\ProgramMantapDitugaskan;
+use App\Domain\Program\Models\ProgramMantap;
 use App\Domain\Sekolah\Events\UsulanNarahubungDiajukan;
 use App\Domain\Sekolah\Events\UsulanNarahubungDiputuskan;
 use App\Domain\Sekolah\Models\NarahubungUsulan;
@@ -84,13 +87,13 @@ class SendSekolahNotifications
             return;
         }
 
-        $this->send($this->adminRecipients($kegiatan)->push($this->pelaksana($kegiatan)), $event->actorId, Notification::make()
+        $this->send($this->adminRecipients($kegiatan)->merge($this->pelaksana($kegiatan)), $event->actorId, Notification::make()
             ->title('Jadwal baru')
             ->body("{$kegiatan->nama_sesi} {$kegiatan->sekolah->nama} dijadwalkan {$kegiatan->tanggal->translatedFormat('d M Y')}.")
             ->info());
     }
 
-    /** BR-ACT-07 / AC-JTL-08: a mentor's change reaches the admins; an admin's change reaches the executing mentor. */
+    /** BR-ACT-07: a schedule change reaches those who prepare it: the executing mentor and the branch admin. */
     public function jadwalDiubah(JadwalDiubah $event): void
     {
         $kegiatan = Kegiatan::query()->with('sekolah', 'mentorPelaksana')->find($event->kegiatan->id);
@@ -99,9 +102,8 @@ class SendSekolahNotifications
             return;
         }
 
-        $recipients = $event->actor->role === Role::Mentor
-            ? $this->adminRecipients($kegiatan)
-            : collect([$this->pelaksana($kegiatan)]);
+        $recipients = $this->pelaksana($kegiatan)
+            ->merge($this->adminRecipients($kegiatan)->where('role', Role::AdminCabang));
 
         $this->send($recipients, $event->actor->id, Notification::make()
             ->title('Jadwal diubah')
@@ -117,18 +119,44 @@ class SendSekolahNotifications
             return;
         }
 
-        $this->send(collect([$this->pelaksana($kegiatan)]), $event->actorId, Notification::make()
+        $this->send($this->pelaksana($kegiatan), $event->actorId, Notification::make()
             ->title('Anda ditunjuk sebagai pelaksana')
             ->body("{$kegiatan->nama_sesi} {$kegiatan->sekolah->nama}, {$kegiatan->tanggal->translatedFormat('d M Y')}.")
             ->info());
     }
 
-    private function pelaksana(Kegiatan $kegiatan): User
+    /** Empty for an initial training without an executing mentor. @return Collection<int, User> */
+    private function pelaksana(Kegiatan $kegiatan): Collection
     {
-        /** @var User $mentor */
-        $mentor = $kegiatan->mentorPelaksana;
+        return User::query()->whereKey($kegiatan->mentor_pelaksana_id)->get()->toBase();
+    }
 
-        return $mentor;
+    public function programDitugaskan(ProgramMantapDitugaskan $event): void
+    {
+        $program = ProgramMantap::query()->with('sekolah', 'mentor', 'kategori')->find($event->programId);
+
+        if ($program === null) {
+            return;
+        }
+
+        $this->send(collect([$program->mentor]), $event->actorId, Notification::make()
+            ->title('Program Sekolah Mantap baru')
+            ->body("Anda ditugaskan untuk kelas {$program->kategori->nama} di {$program->sekolah->nama}.")
+            ->info());
+    }
+
+    public function koordinasiDilaporkan(KoordinasiDilaporkan $event): void
+    {
+        $program = ProgramMantap::query()->with('sekolah', 'mentor')->find($event->programId);
+
+        if ($program === null) {
+            return;
+        }
+
+        $this->send(User::query()->where('aktif', true)->where('role', Role::AdminPusat->value)->get()->toBase(), $event->actorId, Notification::make()
+            ->title('Laporan koordinasi baru')
+            ->body("{$program->mentor->name}: {$program->sekolah->nama}, status {$program->status->label()}.")
+            ->info());
     }
 
     /** @return Collection<int, User> */
@@ -151,6 +179,8 @@ class SendSekolahNotifications
             JadwalDibuat::class => 'jadwalDibuat',
             JadwalDiubah::class => 'jadwalDiubah',
             PelaksanaDitunjuk::class => 'pelaksanaDitunjuk',
+            ProgramMantapDitugaskan::class => 'programDitugaskan',
+            KoordinasiDilaporkan::class => 'koordinasiDilaporkan',
         ];
     }
 

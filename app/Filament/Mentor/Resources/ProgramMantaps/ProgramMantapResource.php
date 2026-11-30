@@ -1,0 +1,70 @@
+<?php
+
+namespace App\Filament\Mentor\Resources\ProgramMantaps;
+
+use App\Domain\Program\Models\ProgramMantap;
+use App\Domain\Shared\Enums\Role;
+use App\Filament\Mentor\Resources\ProgramMantaps\Pages\ListProgramMantaps;
+use App\Filament\Mentor\Resources\ProgramMantaps\Pages\ViewProgramMantap;
+use App\Filament\Support\ProgramMantapActions;
+use App\Filament\Support\ProgramMantapViews;
+use App\Support\Authorization\ScopeResolver;
+use BackedEnum;
+use Filament\Actions\ViewAction;
+use Filament\Resources\Resource;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+
+/** Programmes assigned to the signed-in mentor (anything else is a 404). */
+class ProgramMantapResource extends Resource
+{
+    protected static ?string $model = ProgramMantap::class;
+
+    protected static ?string $slug = 'program-saya';
+
+    protected static ?string $modelLabel = 'Program';
+
+    protected static ?string $pluralModelLabel = 'Program Sekolah Mantap';
+
+    protected static ?string $navigationLabel = 'Program Saya';
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedAcademicCap;
+
+    protected static ?int $navigationSort = 1;
+
+    protected static bool $isGloballySearchable = false;
+
+    public static function canAccess(): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null && $user->aktif && $user->role === Role::Mentor;
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->tap(fn (Builder $query) => ScopeResolver::applyToProgramQuery($query, auth()->user(), 'program_mantap.view'));
+    }
+
+    public static function table(Table $table): Table
+    {
+        return ProgramMantapViews::table($table, untukAdmin: false)
+            ->recordActions([ViewAction::make()->label('Buka'), ProgramMantapActions::catatAktivitas()]);
+    }
+
+    public static function infolist(Schema $schema): Schema
+    {
+        return ProgramMantapViews::infolist($schema);
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ListProgramMantaps::route('/'),
+            'view' => ViewProgramMantap::route('/{record}'),
+        ];
+    }
+}

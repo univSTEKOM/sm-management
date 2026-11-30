@@ -287,3 +287,95 @@ Dasbor kedua panel kini `app/Filament/Pages/DashboardSekolahMitra.php` dengan ur
 - **Asumsi D-02:** filter kategori pelatihan, cabang, sertifikat, dan arsip yang ada di daftar Sekolah belum dibawa ke dasbor; ada di menu Sekolah Mitra.
 
 Test: `tests/Feature/Dashboard/DashboardSekolahMitraTest.php` (10) dan `tests/e2e/fase4-dashboard-sekolah.spec.ts` (3).
+
+
+## Revisi UI — 28 Nov 2026
+
+### Perubahan
+
+1. **Link Registrasi, Presensi, Zoom di Kegiatan**
+   - Migrasi baru: `2026_11_28_000001_add_links_to_kegiatan.php` — tambah kolom `tautan_pendaftaran`, `tautan_presensi`, `tautan_zoom` (nullable text) ke tabel `kegiatan`.
+   - Domain actions diperbarui: `CreateJadwalAwal`, `CreateSesiTindakLanjut` menyimpan ketiga tautan; `UpdateKegiatanDetail` juga menerima dan memperbarui ketiganya.
+   - Form `tambahAwal`, `tambahSesi`, dan `ubahDetail` di `JadwalActions` menampilkan input Link Registrasi, Link Presensi, Link Zoom.
+   - Kolom tampilan (clickable) ditambahkan di `KegiatanRelationManager` dan `JadwalResource`.
+
+2. **Penggantian Istilah 'Tindak Lanjut' → 'Pelatihan Sekolah Mantap'**
+   - `Tahap::TindakLanjut->label()` diubah menjadi `'Pelatihan Sekolah Mantap'` di `app/Domain/Shared/Enums/Tahap.php`.
+   - Label UI yang hardcoded ikut diperbarui: tab relation manager `KegiatanTlRelationManager`, tombol `tambahSesi`, kolom `Progres` di SekolahInfolist dan SekolahMitraTable, label sertifikat di SekolahsTable, label kolom sertifikat di Mentor panel.
+
+3. **Jenjang disembunyikan**
+   - Kolom jenjang di `SekolahsTable`, `SekolahMitraTable`, dan `SekolahResource` (panel mentor) dijadikan `toggleable(isToggledHiddenByDefault: true)` (tersembunyi secara default, bisa ditampilkan oleh user).
+   - Di `SekolahInfolist` (detail), entri jenjang diubah menjadi `hidden()`.
+   - Filter jenjang di `SekolahsTable` dan `SekolahMitraTable` diubah menjadi `hidden()` (data jenjang tetap ada di DB; filter masih bisa diaktifkan via kode jika diperlukan nanti).
+
+**Asumsi baru:** R-02: Jenjang tetap disimpan dan divalidasi di domain (tidak dihapus dari DB); hanya disembunyikan dari UI atas permintaan produk. Dapat ditampilkan kembali kapan saja.
+
+## Alur jadwal dan pembagian peran — 28 Nov 2026
+
+Keputusan pemilik produk. Menggantikan PRD v1.3 pada butir: matriks bagian 9 (buat, ubah, hapus jadwal), PD-04, BR-ACT-12, FR-JTL-01, serta kewajiban mentor penanggung jawab untuk Pelatihan Awal (PRD 13.4). PRD belum direvisi.
+
+### Keputusan
+
+1. **Jadwal resmi hanya oleh Admin Pusat** (dan Superadmin): `awal.create`, `tl.create`, `kegiatan.reschedule`, `kegiatan.delete`. Admin Cabang dan mentor hanya melihat. Mentor tetap melaporkan status kegiatan.
+2. **Pelatihan Awal tetap per sekolah** tanpa wajib penugasan mentor. `kegiatan.mentor_pelaksana_id` boleh kosong hanya untuk tahap awal (constraint database). Jika sekolah sudah punya penanggung jawab, ia tetap menjadi pelaksana default.
+3. Pelaporan keinginan sekolah oleh mentor memakai program Sekolah Mantap (bagian berikut). Rancangan awal tabel `usulan_jadwal` dihapus sebelum di-commit.
+4. **BR-TL-05 tetap berlaku**: program dan sesi tindak lanjut hanya setelah Pelatihan Awal Selesai.
+5. Notifikasi perubahan jadwal dikirim ke mentor pelaksana dan Admin Cabang sekolah.
+
+### Asumsi baru
+
+- Pelatihan Awal tanpa mentor pelaksana tidak bisa dilaporkan statusnya sampai ada pelaksana atau penanggung jawab (aksi ubah status Admin Pusat, PD-05, belum dibuat).
+
+### Perbaikan terkait
+
+- Tautan navigasi panel (Registrasi, Presensi, Zoom) dibaca saat render, bukan saat boot; sebelumnya aplikasi gagal boot pada database yang belum dimigrasi.
+
+### Verifikasi
+
+PHPStan dan Pint lulus. Pest dan Playwright **belum dijalankan** (Docker tidak tersedia di WSL saat pengerjaan).
+
+## Program Sekolah Mantap bertahap — 28 Nov 2026
+
+Keputusan pemilik produk untuk Pelatihan Tindak Lanjut. Menggantikan PRD v1.3 pada butir BR-ACT-10 dan AC-JTL-09 (khusus tindak lanjut) serta cara membuat sesi tindak lanjut (FR-JTL-01). Pelatihan Awal tidak berubah. PRD belum direvisi.
+
+### Keputusan
+
+1. **Data awal terpisah dari jadwal**: Admin Pusat membuat program (sekolah, kelas, mentor; narahubung opsional) tanpa tanggal atau tautan.
+2. **Status**: Menunggu Koordinasi, Koordinasi, Menunggu Penjadwalan, Terjadwal, Berlangsung, Selesai.
+3. **Koordinasi**: mentor yang ditugaskan memperbarui narahubung program dan mengirim hasil koordinasi (kesediaan, hari/tanggal, waktu, jumlah sesi, kebutuhan teknis).
+4. **Jadwal resmi**: Admin Pusat menetapkan jumlah sesi dan sesi (baris `kegiatan` dengan `program_id`). Sesi boleh ditambah bertahap. Lokasi dan semua tautan opsional.
+5. **Progres**: log `program_mantap_log` append-only (trigger database). Status program mengikuti status sesi; Selesai bila sesi selesai mencapai jumlah sesi dan tidak ada sesi terbuka.
+6. Mentor hanya melihat dan mengelola program yang ditugaskan; Admin Pusat dan Superadmin mengelola semua. Ability baru: `program_mantap.view`, `.manage`, `.coordinate`.
+7. Dasbor Admin menampilkan jumlah program per status.
+
+### Asumsi baru (perlu dikonfirmasi)
+
+- Admin Cabang tidak memiliki akses ke program (kewenangan paling sedikit); jadwal sesi tetap terlihat seperti sebelumnya.
+- Kelas pelatihan memakai master Kategori Pelatihan. Membuat program tidak otomatis menambah kategori sekolah (klasemen tidak berubah).
+- Satu program belum selesai per sekolah dan kelas.
+- Narahubung program terpisah dari narahubung sekolah; data sekolah tetap lewat usulan perubahan (BR-SCH-11). Jika kosong, narahubung utama sekolah ditampilkan.
+- Program tidak mensyaratkan mentor penanggung jawab sekolah. Catatan, status, dan tautan sesi program hanya untuk mentor program dan mentor pelaksana, bukan penanggung jawab sekolah.
+- Hasil koordinasi boleh diperbaiki sampai jadwal resmi ditetapkan.
+- Sesi tindak lanjut lama (tanpa program) tetap berlaku dan tidak dimigrasikan ke program.
+
+### Belum tercakup
+
+- "Selesai Program" tingkat sekolah dan sertifikat tindak lanjut masih bergantung pada penanda sesi terakhir (BR-TL-06), yang belum punya aksi di UI. Status Selesai pada program tidak mengubahnya.
+- Belum ada pembatalan atau penghapusan program.
+
+### Database
+
+Migrasi `2026_11_28_000003_create_program_mantap_tables.php`. `php artisan migrate` cukup; database dev yang sempat menjalankan migrasi `usulan_jadwal` masih menyimpan tabel sisa yang tidak dipakai (hilang dengan `migrate:fresh --seed`).
+
+### Verifikasi
+
+PHPStan, Pint, dan `npm run build` lulus. Pest dan Playwright **belum dijalankan** (Docker tidak tersedia di WSL), termasuk `tests/Feature/Program/ProgramMantapTest.php`.
+
+## Ganti password awal tidak wajib — 28 Nov 2026
+
+Keputusan pemilik produk; mengubah usulan TD-09 pada butir "wajib ganti password saat login pertama".
+
+- Middleware `RequirePasswordChange` dihapus; pengguna baru dan hasil reset langsung dapat memakai aplikasi. Ganti password tetap tersedia di menu Profil (FR-AUTH-03).
+- Kolom `wajib_ganti_password` dipertahankan tanpa penegakan (penanda masih memakai password awal), sehingga tidak perlu migrasi.
+- Risiko: password awal atau sementara yang diketahui Superadmin dapat tetap dipakai.
+

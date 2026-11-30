@@ -126,7 +126,7 @@ test('LS-02 mentor cannot act on another mentor activity by changing the id (com
     expect($this->kegiatanB->fresh()->riwayatJadwal()->count())->toBe(0);
 
     expect($this->kegiatanB->fresh()->status)->toBe(StatusKegiatan::BelumDimulai);
-})->with(['report', 'reschedule']);
+})->with(['report']);
 
 test('LS-02 mentor id manipulation is refused at the Livewire HTTP endpoint', function () {
     $page = $this->actingAs($this->mentor1)->get('/mentor/kegiatan-saya')->assertOk();
@@ -136,7 +136,7 @@ test('LS-02 mentor id manipulation is refused at the Livewire HTTP endpoint', fu
     $response = $this->withCookie(config('session.cookie'), LivewireHttp::sessionCookie($page))
         ->withHeaders(['X-Livewire' => '1'])
         ->postJson(LivewireHttp::updateUri(), ['components' => [LivewireHttp::component($snapshot, [], [
-            LivewireHttp::call('mountAction', ['reschedule', ['kegiatan' => $this->kegiatanB->id]]),
+            LivewireHttp::call('mountAction', ['report', ['kegiatan' => $this->kegiatanB->id]]),
         ])]]);
 
     expect($response->status())->toBe(404);

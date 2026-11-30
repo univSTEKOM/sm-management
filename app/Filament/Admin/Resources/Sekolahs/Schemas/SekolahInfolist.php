@@ -36,7 +36,7 @@ class SekolahInfolist
                         Tab::make('Ringkasan')->icon('heroicon-o-building-library')->schema([
                             Section::make('Identitas')->columns(3)->schema([
                                 TextEntry::make('nama'),
-                                TextEntry::make('jenjang')->badge()->color(fn (Jenjang $state) => $state->color()),
+                                TextEntry::make('jenjang')->badge()->color(fn (Jenjang $state) => $state->color())->hidden(),
                                 TextEntry::make('kabupatenKota.nama')->label('Kabupaten/Kota'),
                                 TextEntry::make('cabang.nama')->label('Cabang'),
                                 TextEntry::make('tanggal_mitra')->label('Tanggal mitra')->date('d M Y')->placeholder('-'),
@@ -50,7 +50,7 @@ class SekolahInfolist
                                 TextEntry::make('posisi_tahap')->label('Posisi tahap')->badge()
                                     ->formatStateUsing(fn (PosisiTahap $state) => $state->label())
                                     ->color(fn (PosisiTahap $state) => $state->color()),
-                                TextEntry::make('progres_tl')->label('Progres Tindak Lanjut')
+                                TextEntry::make('progres_tl')->label('Progres Pelatihan Sekolah Mantap')
                                     ->state(fn (Sekolah $record) => $record->progresTl() ?? 'Belum ada sesi'),
                                 TextEntry::make('mou')->label('MOU')->badge()
                                     ->state(fn (Sekolah $record) => $record->isMou() ? 'Sudah MOU' : 'Belum MOU')

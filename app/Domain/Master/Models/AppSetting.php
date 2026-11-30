@@ -18,6 +18,15 @@ class AppSetting extends Model
     /** Default location of Pelatihan Awal (FR-JDA-03, BR-AWL-02). */
     public const LOKASI_KAMPUS_PUSAT = 'lokasi_kampus_pusat';
 
+    /** URL link registrasi peserta (ditampilkan di sidebar navigasi). */
+    public const LINK_REGISTRASI = 'link_registrasi';
+
+    /** URL link presensi peserta (ditampilkan di sidebar navigasi). */
+    public const LINK_PRESENSI = 'link_presensi';
+
+    /** URL link Zoom/meeting utama (ditampilkan di sidebar navigasi). */
+    public const LINK_ZOOM = 'link_zoom';
+
     protected $table = 'app_settings';
 
     protected $primaryKey = 'key';

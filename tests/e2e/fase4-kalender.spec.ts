@@ -102,34 +102,16 @@ test.describe('desktop', () => {
         await expect(page.getByLabel('Filter cabang')).toHaveCount(0);
     });
 
-    test('mentor: own activity is rescheduled from the calendar and the change shows immediately', async ({ page }) => {
+    test('mentor: the calendar is read-only, also for own activities', async ({ page }) => {
         test.setTimeout(240_000);
         const errors = watchErrors(page);
         await login(page, 'mentor', 'mentor@demo.test');
         await openCalendar(page, 'mentor');
 
-        // Cross-school view: the other mentor's activity is visible but read-only.
-        const lain = page.locator('[data-kegiatan-id]').filter({ hasText: 'SMKN 2 Surakarta' }).first();
-        await lain.click();
+        const own = page.locator('[data-kegiatan-id]').filter({ hasText: 'SMAN 1 Semarang' }).first();
+        await own.click();
         await expect(page.getByTestId('kalender-detail')).toBeVisible({ timeout: 60_000 });
         await expect(page.getByRole('button', { name: 'Jadwal Ulang' })).toHaveCount(0);
-        await page.getByRole('dialog').getByRole('button', { name: 'Tutup' }).last().click();
-
-        // Own activity: Jadwal Ulang goes through RescheduleKegiatan (reason is mandatory).
-        const sesi = page.locator('[data-kegiatan-id]').filter({ hasText: 'SMAN 1 Semarang' }).filter({ hasText: 'Tindak Lanjut' }).first();
-        const id = await sesi.getAttribute('data-kegiatan-id');
-        await sesi.click();
-        await expect(page.getByTestId('kalender-detail')).toBeVisible({ timeout: 60_000 });
-        await page.getByRole('button', { name: 'Jadwal Ulang' }).click();
-        await expect(page.getByText('Jadwal Ulang Kegiatan')).toBeVisible({ timeout: 60_000 });
-        await page.getByLabel('Mulai').fill('10:00');
-        await page.getByLabel('Selesai').fill('12:00');
-        await page.getByLabel('Alasan perubahan').fill('Sekolah ujian di jam pertama.');
-        await page.getByRole('button', { name: 'Simpan' }).click();
-
-        const moved = page.locator(`[data-kegiatan-id="${id}"]`);
-        await expect(moved).toContainText(/10[.:]00/, { timeout: 60_000 });
-        await expect(moved).toContainText(/12[.:]00/);
         expect(errors).toEqual([]);
     });
 });

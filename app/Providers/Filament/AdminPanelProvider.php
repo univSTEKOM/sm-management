@@ -2,18 +2,20 @@
 
 namespace App\Providers\Filament;
 
+use App\Domain\Master\Models\AppSetting;
 use App\Filament\Auth\EditProfile;
 use App\Filament\Auth\Login;
 use App\Filament\Pages\DashboardSekolahMitra;
 use App\Http\Middleware\EnforceIdleTimeout;
-use App\Http\Middleware\RequirePasswordChange;
 use App\Support\Theme\BrandPalette;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\NavigationItem;
 use Filament\Panel;
 use Filament\PanelProvider;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -50,6 +52,7 @@ class AdminPanelProvider extends PanelProvider
             ->discoverWidgets(in: app_path('Filament/Admin/Widgets'), for: 'App\Filament\Admin\Widgets')
             ->widgets([
             ])
+            ->navigationItems(self::linkNavigationItems())
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
@@ -67,7 +70,28 @@ class AdminPanelProvider extends PanelProvider
             // Persistent: also applied to Livewire update requests of this panel.
             ->authMiddleware([
                 EnforceIdleTimeout::class,
-                RequirePasswordChange::class,
             ], isPersistent: true);
+    }
+
+    /**
+     * Links are read when the navigation is rendered, never while the panel is registered:
+     * booting must work on a database that has not been migrated yet.
+     *
+     * @return array<int, NavigationItem>
+     */
+    private static function linkNavigationItems(): array
+    {
+        $links = [
+            [AppSetting::LINK_REGISTRASI, 'Registrasi', Heroicon::OutlinedClipboardDocumentList],
+            [AppSetting::LINK_PRESENSI, 'Presensi', Heroicon::OutlinedCheckCircle],
+            [AppSetting::LINK_ZOOM, 'Zoom', Heroicon::OutlinedVideoCamera],
+        ];
+
+        return array_map(fn (array $link, int $i) => NavigationItem::make($link[1])
+            ->icon($link[2])
+            ->group('Tautan')
+            ->sort(($i + 1) * 10)
+            ->visible(fn () => filled(AppSetting::get($link[0])))
+            ->url(fn () => AppSetting::get($link[0]), shouldOpenInNewTab: true), $links, array_keys($links));
     }
 }

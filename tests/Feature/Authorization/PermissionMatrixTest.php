@@ -36,11 +36,15 @@ const PRD_MATRIX = [
     'kegiatan.assign_pelaksana' => ['A', 'A', '-', '-'],
     'kontak_awal.record' => ['-', '-', '-', 'T'],
     'kegiatan.view' => ['A', 'A', 'C', 'K'],
-    'awal.create' => ['A', 'A', 'C', '-'],
-    'tl.create' => ['A', 'A', 'C', 'PJ'], // C-01 conservative
+    // Owner decision 28 Nov 2026: only Admin Pusat (and Superadmin) writes official schedules.
+    'program_mantap.view' => ['A', 'A', '-', 'PJ'],
+    'program_mantap.manage' => ['A', 'A', '-', '-'],
+    'program_mantap.coordinate' => ['-', '-', '-', 'PJ'],
+    'awal.create' => ['A', 'A', '-', '-'],
+    'tl.create' => ['A', 'A', '-', '-'],
     'tl.create_after_last' => ['-', 'A', '-', '-'],
-    'kegiatan.reschedule' => ['A', 'A', 'C', 'T'],
-    'kegiatan.delete' => ['A', 'A', 'C', '-'],
+    'kegiatan.reschedule' => ['A', 'A', '-', '-'],
+    'kegiatan.delete' => ['A', 'A', '-', '-'],
     'kegiatan.report' => ['-', '-', '-', 'T'],
     'kegiatan.admin_status' => ['-', 'A', '-', '-'],
     'laporan.view_detail' => ['A', 'A', 'C', 'T'],
@@ -116,7 +120,8 @@ describe('policies enforce role, branch and assignment', function () {
                 ->toBe(in_array($name, $allowed, true), "{$ability} for {$name}");
         }
     })->with([
-        'reschedule' => ['reschedule', ['superadmin', 'admin_pusat', 'admin_cabang_sendiri', 'mentor_pj', 'mentor_pelaksana']],
+        'reschedule' => ['reschedule', ['superadmin', 'admin_pusat']],
+        'updateDetail' => ['updateDetail', ['superadmin', 'admin_pusat']],
         'report' => ['report', ['mentor_pj', 'mentor_pelaksana']],
         'adminStatus' => ['adminStatus', ['admin_pusat']],
         'viewDetail' => ['viewDetail', ['superadmin', 'admin_pusat', 'admin_cabang_sendiri', 'mentor_pj', 'mentor_pelaksana']],
@@ -137,6 +142,9 @@ describe('policies enforce role, branch and assignment', function () {
         'recordMou' => ['recordMou', ['superadmin', 'admin_pusat']],
         'viewMou' => ['viewMou', ['superadmin', 'admin_pusat']],
         'correctCabang (school has activities)' => ['correctCabang', []],
+        'createAwal' => ['createAwal', ['superadmin', 'admin_pusat']],
+        'createTl' => ['createTl', ['superadmin', 'admin_pusat']],
+        'createProgram' => ['createProgram', ['superadmin', 'admin_pusat']],
         'delete' => ['delete', []],
     ]);
 
@@ -177,7 +185,7 @@ describe('policies enforce role, branch and assignment', function () {
 
     test('closed activities and archived schools refuse writes', function () {
         $this->kegiatan->update(['status' => StatusKegiatan::Dibatalkan]);
-        expect(Gate::forUser($this->mentorPelaksana)->allows('reschedule', $this->kegiatan->fresh()))->toBeFalse();
+        expect(Gate::forUser($this->users['admin_pusat'])->allows('reschedule', $this->kegiatan->fresh()))->toBeFalse();
 
         $this->sekolah->update(['diarsipkan_at' => now(), 'alasan_arsip' => 'Mundur']);
         $open = Fixtures::kegiatan($this->sekolah->fresh(), $this->mentorPelaksana);

@@ -77,8 +77,7 @@ class JadwalResource extends Resource
             ->defaultSort('tanggal', 'desc')
             ->recordUrl(fn (Kegiatan $record) => SekolahResource::getUrl('view', ['record' => $record->sekolah_id]))
             ->columns([
-                TextColumn::make('tanggal')->date('d M Y')->sortable()
-                    ->description(fn (Kegiatan $record) => substr((string) $record->waktu_mulai, 0, 5).'–'.substr((string) $record->waktu_selesai, 0, 5)),
+                TextColumn::make('tanggal')->date('d M Y')->sortable(),
                 TextColumn::make('sekolah.nama')->label('Sekolah')->searchable(),
                 TextColumn::make('sekolah.cabang.nama')->label('Cabang'),
                 TextColumn::make('nama_sesi')->label('Sesi'),
@@ -88,7 +87,7 @@ class JadwalResource extends Resource
                 TextColumn::make('lokasi_atau_tautan')->label('Lokasi / tautan')->wrap()
                     ->state(fn (Kegiatan $record) => Gate::allows('viewDetail', $record) ? ($record->lokasi ?: $record->tautan_pertemuan) : null)
                     ->placeholder('-'),
-                TextColumn::make('mentorPelaksana.name')->label('Mentor'),
+                TextColumn::make('mentorPelaksana.name')->label('Mentor')->placeholder('-'),
                 TextColumn::make('status')->badge()
                     ->formatStateUsing(fn (StatusKegiatan $state) => $state->label())
                     ->color(fn (StatusKegiatan $state) => $state->color()),
@@ -119,6 +118,6 @@ class JadwalResource extends Resource
     /** @return array<string, string> */
     public static function tahapTabs(): array
     {
-        return [Tahap::Awal->value => 'Pelatihan Awal', Tahap::TindakLanjut->value => 'Tindak Lanjut'];
+        return [Tahap::Awal->value => 'Pelatihan Awal', Tahap::TindakLanjut->value => 'Pelatihan Sekolah Mantap'];
     }
 }

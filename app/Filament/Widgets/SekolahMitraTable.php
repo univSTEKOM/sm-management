@@ -56,7 +56,7 @@ class SekolahMitraTable extends TableWidget
             ->extraAttributes(['class' => 'dash-sekolah-table'])
             ->columns([
                 TextColumn::make('nama')->label('Nama sekolah')->searchable()->sortable()->wrap(),
-                TextColumn::make('jenjang')->badge()->color(fn (Jenjang $state) => $state->color()),
+                TextColumn::make('jenjang')->badge()->color(fn (Jenjang $state) => $state->color())->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('kabupatenKota.nama')->label('Kabupaten/Kota')->wrap(),
                 TextColumn::make('status_program')->label('Status program')->badge()
                     ->state(fn (Sekolah $record) => $record->statusPelatihan()->label())
@@ -71,7 +71,7 @@ class SekolahMitraTable extends TableWidget
                 TextColumn::make('mou')->label('Status MOU')->badge()
                     ->state(fn (Sekolah $record) => $record->isMou() ? 'Sudah MOU' : 'Belum MOU')
                     ->color(fn (Sekolah $record) => $record->isMou() ? 'success' : 'gray'),
-                TextColumn::make('progres_tl')->label('Progres tindak lanjut')
+                TextColumn::make('progres_tl')->label('Progres Pelatihan Sekolah Mantap')
                     ->state(fn (Sekolah $record) => $record->progresTl())->placeholder('-'),
                 TextColumn::make('update_mentor_at')->label('Update mentor')->sortable()
                     ->dateTime('d M Y')->placeholder('Belum ada'),
@@ -80,6 +80,7 @@ class SekolahMitraTable extends TableWidget
                 SelectFilter::make('kabupaten_kota_id')->label('Kabupaten/Kota')
                     ->options(fn () => KabupatenKota::query()->orderBy('nama')->pluck('nama', 'id')->all()),
                 SelectFilter::make('jenjang')
+                    ->hidden()
                     ->options(collect(Jenjang::cases())->mapWithKeys(fn (Jenjang $j) => [$j->value => $j->value])->all()),
                 SelectFilter::make('status_program')->label('Status program')
                     ->options(collect(StatusPelatihan::cases())->mapWithKeys(fn (StatusPelatihan $s) => [$s->value => $s->label()])->all())

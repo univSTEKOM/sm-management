@@ -5,6 +5,7 @@ namespace App\Domain\Laporan\Actions;
 use App\Domain\Jadwal\Models\Kegiatan;
 use App\Domain\Laporan\Events\StatusKegiatanDiperbarui;
 use App\Domain\Laporan\Models\LaporanRevisi;
+use App\Domain\Program\Support\ProgramProgress;
 use App\Domain\Sekolah\Models\Sekolah;
 use App\Domain\Sertifikat\Models\Sertifikat;
 use App\Domain\Shared\Enums\StatusKegiatan;
@@ -25,11 +26,11 @@ use Illuminate\Support\Facades\Gate;
  */
 final class ReportKegiatan
 {
-    public function handle(User $actor, Kegiatan $kegiatan, StatusKegiatan $status, string $catatan, ?int $expectedVersion = null): Kegiatan
+    public function handle(User $actor, Kegiatan $kegiatan, StatusKegiatan $status, string $catatan, ?int $expectedVersion = null, ?string $tanggalAktivitas = null): Kegiatan
     {
         Gate::forUser($actor)->authorize('report', $kegiatan);
 
-        return $this->apply($actor, $kegiatan, $status, $catatan, $expectedVersion, 'mentor', null);
+        return $this->apply($actor, $kegiatan, $status, $catatan, $expectedVersion, 'mentor', null, $tanggalAktivitas);
     }
 
     /**
@@ -45,12 +46,13 @@ final class ReportKegiatan
         ?int $expectedVersion,
         string $peran,
         ?string $alasanAdmin,
+        ?string $tanggalAktivitas = null,
     ): Kegiatan {
         if (trim($catatan) === '') {
             throw DomainRuleViolation::withMessage('Catatan wajib diisi.', 'catatan');
         }
 
-        [$updated, $progress] = DB::transaction(function () use ($actor, $kegiatan, $status, $catatan, $expectedVersion, $peran, $alasanAdmin) {
+        [$updated, $progress] = DB::transaction(function () use ($actor, $kegiatan, $status, $catatan, $expectedVersion, $peran, $alasanAdmin, $tanggalAktivitas) {
             $sekolah = Sekolah::query()->whereKey($kegiatan->sekolah_id)->lockForUpdate()->firstOrFail();
 
             /** @var Kegiatan $locked */
@@ -76,6 +78,7 @@ final class ReportKegiatan
             ]);
 
             $progress = ProgressRecalculator::forSekolah($sekolah);
+            ProgramProgress::dariLaporanSesi($locked, $actor, $catatan, $tanggalAktivitas);
 
             AuditWriter::record('kegiatan.status', $actor, $locked, null, $before, [
                 'status' => $status->value,

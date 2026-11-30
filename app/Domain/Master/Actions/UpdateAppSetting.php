@@ -16,6 +16,9 @@ final class UpdateAppSetting
     /** @var array<string, list<string>> */
     private const RULES = [
         AppSetting::LOKASI_KAMPUS_PUSAT => ['required', 'string', 'max:500'],
+        AppSetting::LINK_REGISTRASI => ['nullable', 'url:http,https', 'max:1000'],
+        AppSetting::LINK_PRESENSI => ['nullable', 'url:http,https', 'max:1000'],
+        AppSetting::LINK_ZOOM => ['nullable', 'url:http,https', 'max:1000'],
     ];
 
     public function handle(User $actor, string $key, mixed $value): AppSetting

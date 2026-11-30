@@ -1,24 +1,68 @@
 @php
     /** @var \App\Domain\Jadwal\Models\Kegiatan $kegiatan */
-    $batal = $kegiatan->status === \App\Domain\Shared\Enums\StatusKegiatan::Dibatalkan;
+    use App\Domain\Shared\Enums\StatusKegiatan;
+    $batal = $kegiatan->status === StatusKegiatan::Dibatalkan;
 @endphp
 
-<dl class="grid gap-2 text-sm" data-testid="kalender-detail" data-kegiatan-id="{{ $kegiatan->id }}">
+<div class="kal-detail space-y-4 py-1 text-sm" data-testid="kalender-detail" data-kegiatan-id="{{ $kegiatan->id }}">
+
+    {{-- Badge baris atas: tahap + status --}}
+    <div class="flex flex-wrap items-center gap-2">
+        <x-filament::badge :color="$kegiatan->tahap->color()">
+            {{ $kegiatan->tahap->label() }}
+        </x-filament::badge>
+        <x-filament::badge :color="$kegiatan->status->color()">
+            @if ($batal) ✕ &nbsp;@endif{{ $kegiatan->status->label() }}
+        </x-filament::badge>
+    </div>
+
     @if ($batal)
-        <div class="rounded-lg bg-gray-100 px-3 py-2 font-medium text-gray-700 dark:bg-white/10 dark:text-gray-200">Kegiatan ini dibatalkan.</div>
+        <div class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-900/30 dark:text-red-300">
+            Kegiatan ini telah dibatalkan dan tidak akan dilaksanakan.
+        </div>
     @endif
-    <div><dt class="font-medium">Kegiatan</dt><dd>{{ $kegiatan->tahap->label() }} · {{ $kegiatan->nama_sesi }}</dd></div>
-    <div><dt class="font-medium">Cabang</dt><dd>{{ $kegiatan->sekolah->cabang?->nama ?? '-' }}</dd></div>
-    <div><dt class="font-medium">Tanggal</dt><dd>{{ $kegiatan->tanggal->translatedFormat('l, d F Y') }}, {{ substr((string) $kegiatan->waktu_mulai, 0, 5) }}–{{ substr((string) $kegiatan->waktu_selesai, 0, 5) }}</dd></div>
-    <div><dt class="font-medium">Status</dt><dd>{{ $kegiatan->status->label() }}</dd></div>
-    <div><dt class="font-medium">Mentor pelaksana</dt><dd>{{ $kegiatan->mentorPelaksana?->name ?? '-' }}</dd></div>
-    <div><dt class="font-medium">Metode</dt><dd>{{ $kegiatan->metode?->nama ?? '-' }}</dd></div>
-    @if ($bolehLihatDetail)
-        @if (filled($kegiatan->lokasi))
-            <div><dt class="font-medium">Lokasi</dt><dd>{{ $kegiatan->lokasi }}</dd></div>
+
+    {{-- Grid info utama --}}
+    <dl class="divide-y divide-gray-200 rounded-lg border border-gray-200 dark:divide-white/10 dark:border-white/10">
+        <div class="grid grid-cols-3 gap-3 px-3.5 py-2.5">
+            <dt class="font-medium text-gray-500 dark:text-gray-400">Sesi</dt>
+            <dd class="col-span-2 {{ $batal ? 'line-through text-gray-400' : 'font-medium text-gray-900 dark:text-white' }}">
+                {{ $kegiatan->nama_sesi }}
+            </dd>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3 px-3.5 py-2.5">
+            <dt class="font-medium text-gray-500 dark:text-gray-400">Tanggal &amp; Waktu</dt>
+            <dd class="col-span-2 text-gray-900 dark:text-white">
+                <div>{{ $kegiatan->tanggal->translatedFormat('l, d F Y') }}</div>
+                <div class="text-xs text-gray-500 dark:text-gray-400">
+                    {{ substr((string) $kegiatan->waktu_mulai, 0, 5) }} – {{ substr((string) $kegiatan->waktu_selesai, 0, 5) }} WIB
+                </div>
+            </dd>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3 px-3.5 py-2.5">
+            <dt class="font-medium text-gray-500 dark:text-gray-400">Cabang</dt>
+            <dd class="col-span-2 text-gray-900 dark:text-white">{{ $kegiatan->sekolah->cabang?->nama ?? '-' }}</dd>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3 px-3.5 py-2.5">
+            <dt class="font-medium text-gray-500 dark:text-gray-400">Metode</dt>
+            <dd class="col-span-2 text-gray-900 dark:text-white">{{ $kegiatan->metode?->nama ?? '-' }}</dd>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3 px-3.5 py-2.5">
+            <dt class="font-medium text-gray-500 dark:text-gray-400">Mentor pelaksana</dt>
+            <dd class="col-span-2 text-gray-900 dark:text-white">{{ $kegiatan->mentorPelaksana?->name ?? '-' }}</dd>
+        </div>
+
+        @if ($bolehLihatDetail && (filled($kegiatan->lokasi) || filled($kegiatan->tautan_pertemuan) || filled($kegiatan->tautan_pendaftaran) || filled($kegiatan->tautan_presensi) || filled($kegiatan->tautan_zoom)))
+            <div class="grid grid-cols-3 gap-3 px-3.5 py-2.5">
+                <dt class="font-medium text-gray-500 dark:text-gray-400">Lokasi &amp; tautan</dt>
+                <dd class="col-span-2 flex flex-col gap-1 text-gray-900 dark:text-white">
+                    <x-kegiatan-teknis :kegiatan="$kegiatan" />
+                </dd>
+            </div>
         @endif
-        @if (filled($kegiatan->tautan_pertemuan))
-            <div><dt class="font-medium">Tautan pertemuan</dt><dd class="break-all">{{ $kegiatan->tautan_pertemuan }}</dd></div>
-        @endif
-    @endif
-</dl>
+    </dl>
+</div>

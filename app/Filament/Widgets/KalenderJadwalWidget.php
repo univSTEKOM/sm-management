@@ -164,6 +164,7 @@ class KalenderJadwalWidget extends FullCalendarWidget
     {
         return Action::make('view')
             ->modalHeading(fn (array $arguments) => $this->resolve($arguments, 'kegiatan.view')->sekolah->nama)
+            ->modalWidth(Width::Large)
             ->modalContent(function (array $arguments) {
                 $kegiatan = $this->resolve($arguments, 'kegiatan.view');
 

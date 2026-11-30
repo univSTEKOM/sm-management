@@ -54,12 +54,19 @@ final class AccessConfig
 
         // Jadwal, rangkaian, laporan
         'kegiatan.view' => ['superadmin' => self::ALL, 'admin_pusat' => self::ALL, 'admin_cabang' => self::CABANG, 'mentor' => self::COORDINATION],
-        'awal.create' => ['superadmin' => self::ALL, 'admin_pusat' => self::ALL, 'admin_cabang' => self::CABANG, 'mentor' => self::NONE],
-        // C-01 (conservative): only the responsible mentor may add sessions (PD-04, BR-ACT-12).
-        'tl.create' => ['superadmin' => self::ALL, 'admin_pusat' => self::ALL, 'admin_cabang' => self::CABANG, 'mentor' => self::RESPONSIBLE],
+        // Owner decision 28 Nov 2026: Pelatihan Sekolah Mantap programmes. Admin Pusat manages them all,
+        // the assigned mentor coordinates and reports progress.
+        'program_mantap.view' => ['superadmin' => self::ALL, 'admin_pusat' => self::ALL, 'admin_cabang' => self::NONE, 'mentor' => self::ASSIGNED],
+        'program_mantap.manage' => ['superadmin' => self::ALL, 'admin_pusat' => self::ALL, 'admin_cabang' => self::NONE, 'mentor' => self::NONE],
+        'program_mantap.coordinate' => ['superadmin' => self::NONE, 'admin_pusat' => self::NONE, 'admin_cabang' => self::NONE, 'mentor' => self::ASSIGNED],
+
+        // Owner decision 28 Nov 2026: only Admin Pusat (and Superadmin) sets, changes and removes official
+        // schedules.
+        'awal.create' => ['superadmin' => self::ALL, 'admin_pusat' => self::ALL, 'admin_cabang' => self::NONE, 'mentor' => self::NONE],
+        'tl.create' => ['superadmin' => self::ALL, 'admin_pusat' => self::ALL, 'admin_cabang' => self::NONE, 'mentor' => self::NONE],
         'tl.create_after_last' => ['superadmin' => self::NONE, 'admin_pusat' => self::ALL, 'admin_cabang' => self::NONE, 'mentor' => self::NONE],
-        'kegiatan.reschedule' => ['superadmin' => self::ALL, 'admin_pusat' => self::ALL, 'admin_cabang' => self::CABANG, 'mentor' => self::ASSIGNED],
-        'kegiatan.delete' => ['superadmin' => self::ALL, 'admin_pusat' => self::ALL, 'admin_cabang' => self::CABANG, 'mentor' => self::NONE],
+        'kegiatan.reschedule' => ['superadmin' => self::ALL, 'admin_pusat' => self::ALL, 'admin_cabang' => self::NONE, 'mentor' => self::NONE],
+        'kegiatan.delete' => ['superadmin' => self::ALL, 'admin_pusat' => self::ALL, 'admin_cabang' => self::NONE, 'mentor' => self::NONE],
         'kegiatan.report' => ['superadmin' => self::NONE, 'admin_pusat' => self::NONE, 'admin_cabang' => self::NONE, 'mentor' => self::ASSIGNED],
         'kegiatan.admin_status' => ['superadmin' => self::NONE, 'admin_pusat' => self::ALL, 'admin_cabang' => self::NONE, 'mentor' => self::NONE],
         'laporan.view_detail' => ['superadmin' => self::ALL, 'admin_pusat' => self::ALL, 'admin_cabang' => self::CABANG, 'mentor' => self::ASSIGNED],

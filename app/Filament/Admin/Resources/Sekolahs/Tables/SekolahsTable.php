@@ -39,7 +39,7 @@ class SekolahsTable
                 TextColumn::make('no')->label('No')->rowIndex(),
                 TextColumn::make('nama')->label('Nama sekolah')->searchable()->sortable()->wrap()
                     ->description(fn (Sekolah $record) => $record->kabupatenKota->nama),
-                TextColumn::make('jenjang')->badge()->color(fn (Jenjang $state) => $state->color()),
+                TextColumn::make('jenjang')->badge()->color(fn (Jenjang $state) => $state->color())->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('cabang.nama')->label('Cabang')->toggleable(),
                 TextColumn::make('mou')->label('MOU')->badge()
                     ->state(fn (Sekolah $record) => $record->isMou() ? 'Sudah MOU' : 'Belum MOU')
@@ -58,7 +58,7 @@ class SekolahsTable
                 TextColumn::make('sertifikat_awal')->label('Sertifikat Awal')->badge()
                     ->state(fn (Sekolah $record) => $record->statusSertifikat(Tahap::Awal)->label())
                     ->color(fn (Sekolah $record) => $record->statusSertifikat(Tahap::Awal)->color()),
-                TextColumn::make('sertifikat_tl')->label('Sertifikat TL')->badge()
+                TextColumn::make('sertifikat_tl')->label('Sertifikat PSM')->badge()
                     ->state(fn (Sekolah $record) => $record->statusSertifikat(Tahap::TindakLanjut)->label())
                     ->color(fn (Sekolah $record) => $record->statusSertifikat(Tahap::TindakLanjut)->color()),
             ])
@@ -70,6 +70,7 @@ class SekolahsTable
                     ->label('Kabupaten/Kota')
                     ->options(fn () => KabupatenKota::query()->orderBy('nama')->pluck('nama', 'id')->all()),
                 SelectFilter::make('jenjang')
+                    ->hidden()
                     ->options(collect(Jenjang::cases())->mapWithKeys(fn (Jenjang $j) => [$j->value => $j->value])->all()),
                 SelectFilter::make('posisi_tahap')
                     ->label('Posisi tahap')
