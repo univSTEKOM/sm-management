@@ -8,6 +8,7 @@ use App\Domain\Pengguna\Actions\ActivateUser;
 use App\Domain\Pengguna\Actions\DeactivateUser;
 use App\Domain\Pengguna\Actions\ResetUserPassword;
 use App\Domain\Pengguna\Actions\UpdateUser;
+use App\Domain\Pengguna\Support\AccountScope;
 use App\Domain\Shared\Enums\Role;
 use App\Filament\Admin\Resources\Users\Pages\ManageUsers;
 use App\Filament\Support\RunsDomainAction;
@@ -26,12 +27,14 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 use UnitEnum;
 
 /**
- * Account management (FR-USR-01/02, FR-MNT-01): Superadmin only through UserPolicy
- * (AC-USR-01). Accounts are deactivated, never deleted.
+ * Account management (FR-USR-01/02, FR-MNT-01) through UserPolicy (AC-USR-01): Superadmin
+ * manages every account, Admin Pusat only Admin Cabang accounts (AccountScope). The list query
+ * itself is limited, so another account resolves to 404. Accounts are deactivated, never deleted.
  */
 class UserResource extends Resource
 {
@@ -61,7 +64,7 @@ class UserResource extends Resource
             TextInput::make('telepon')->label('Telepon')->tel()->maxLength(30),
             Select::make('role')
                 ->label('Role')
-                ->options(collect(Role::cases())->mapWithKeys(fn (Role $r) => [$r->value => $r->label()])->all())
+                ->options(fn () => self::roleOptions())
                 ->required()
                 ->live()
                 // A Superadmin cannot change the role of their own account.
@@ -99,7 +102,7 @@ class UserResource extends Resource
             ->filters([
                 SelectFilter::make('role')
                     ->label('Role')
-                    ->options(collect(Role::cases())->mapWithKeys(fn (Role $r) => [$r->value => $r->label()])->all()),
+                    ->options(fn () => self::roleOptions()),
                 SelectFilter::make('cabang_id')
                     ->label('Cabang')
                     ->options(fn () => Cabang::query()->orderBy('nama')->pluck('nama', 'id')->all()),
@@ -165,6 +168,12 @@ class UserResource extends Resource
             ->defaultSort('name');
     }
 
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->tap(fn (Builder $query) => AccountScope::applyToQuery($query, auth()->user()));
+    }
+
     public static function getPages(): array
     {
         return [
@@ -200,6 +209,16 @@ class UserResource extends Resource
             ->where(fn ($q) => $q->where('aktif', true)->when($record?->cabang_id, fn ($q, $id) => $q->orWhere('id', $id)))
             ->orderBy('nama')
             ->pluck('nama', 'id')
+            ->all();
+    }
+
+    /** @return array<string, string> */
+    private static function roleOptions(): array
+    {
+        $user = auth()->user();
+
+        return collect($user === null ? [] : AccountScope::assignableRoles($user))
+            ->mapWithKeys(fn (Role $r) => [$r->value => $r->label()])
             ->all();
     }
 

@@ -40,6 +40,8 @@ final class CreateJadwalAwal
             'tautan_zoom' => ['nullable', 'url:http,https', 'max:1000'],
         ]);
         $requested = filled($data['mentor_pelaksana_id'] ?? null) ? (int) $data['mentor_pelaksana_id'] : null;
+        // Owner decision 2 Dec 2026: 1 or 2 days, day 2 with its own hours.
+        $data += KegiatanRules::hariKedua($input, (string) $data['tanggal']);
 
         $metode = MetodeKegiatan::query()->where('nama', 'Offline')->first();
         $kampus = AppSetting::get(AppSetting::LOKASI_KAMPUS_PUSAT);
@@ -76,6 +78,9 @@ final class CreateJadwalAwal
                 'tanggal' => $data['tanggal'],
                 'waktu_mulai' => $data['waktu_mulai'],
                 'waktu_selesai' => $data['waktu_selesai'],
+                'tanggal_hari2' => $data['tanggal_hari2'],
+                'waktu_mulai_hari2' => $data['waktu_mulai_hari2'],
+                'waktu_selesai_hari2' => $data['waktu_selesai_hari2'],
                 'lokasi' => $lokasi,
                 'mentor_pelaksana_id' => $pelaksanaId,
                 'pelaksana_ditunjuk_khusus' => $khusus,
@@ -91,6 +96,7 @@ final class CreateJadwalAwal
                 'sekolah_id' => $locked->id,
                 'tahap' => Tahap::Awal->value,
                 'tanggal' => $kegiatan->tanggal->toDateString(),
+                'tanggal_hari2' => $kegiatan->tanggal_hari2?->toDateString(),
                 'mentor_pelaksana_id' => $pelaksanaId,
             ]);
 

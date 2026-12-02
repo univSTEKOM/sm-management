@@ -2,7 +2,6 @@
 
 namespace App\Filament\Support;
 
-use App\Domain\Master\Models\JenisKegiatan;
 use App\Domain\Master\Models\KategoriPelatihan;
 use App\Domain\Master\Models\MetodeKegiatan;
 use App\Domain\Program\Actions\BuatProgramMantap;
@@ -12,6 +11,7 @@ use App\Domain\Program\Actions\PerbaruiNarahubungProgram;
 use App\Domain\Program\Actions\TetapkanJadwalProgram;
 use App\Domain\Program\Actions\UbahProgramMantap;
 use App\Domain\Program\Enums\AktivitasProgram;
+use App\Domain\Program\Enums\HasilKoordinasi;
 use App\Domain\Program\Models\ProgramMantap;
 use App\Domain\Sekolah\Models\Sekolah;
 use App\Domain\Shared\Enums\Role;
@@ -113,32 +113,35 @@ final class ProgramMantapActions
             ->schema(self::kontakFields())
             ->action(function (Action $action, ProgramMantap $record, array $data) use ($after) {
                 RunsDomainAction::run($action, fn () => app(PerbaruiNarahubungProgram::class)->handle(auth()->user(), $record, $data), 'Narahubung diperbarui');
+                $record->refresh();
                 $after?->__invoke();
             });
     }
 
     public static function laporKoordinasi(?Closure $after = null): Action
     {
-        $bersedia = fn (Get $get): bool => (string) $get('bersedia') === '1';
+        $bersedia = fn (Get $get): bool => $get('hasil_koordinasi') === HasilKoordinasi::Bersedia->value;
+        $mintaJadwal = fn (Get $get): bool => $get('hasil_koordinasi') === HasilKoordinasi::MintaPerubahanJadwal->value;
 
         return Action::make('laporKoordinasi')
-            ->label('Lapor Hasil Koordinasi')
+            ->label(fn (ProgramMantap $record) => $record->hasil_koordinasi === null ? 'Laporkan Hasil Koordinasi' : 'Perbarui Hasil Koordinasi')
             ->icon('heroicon-o-paper-airplane')
             ->visible(fn (ProgramMantap $record) => Gate::allows('laporkanKoordinasi', $record))
+            ->modalHeading('Hasil Koordinasi')
             ->fillForm(fn (ProgramMantap $record) => [
-                'bersedia' => $record->bersedia === null ? null : (string) (int) $record->bersedia,
+                'hasil_koordinasi' => $record->hasil_koordinasi?->value,
                 'jadwal_diinginkan' => $record->jadwal_diinginkan,
                 'waktu_diinginkan' => $record->waktu_diinginkan,
                 'jumlah_sesi_diusulkan' => $record->jumlah_sesi_diusulkan,
                 'kebutuhan_teknis' => $record->kebutuhan_teknis,
                 'tanggal_aktivitas' => today()->toDateString(),
             ])
-            ->modalDescription('Dikirim ke Admin Pusat sebagai dasar penjadwalan. Ini belum jadwal resmi.')
+            ->modalDescription('Kesimpulan koordinasi dengan pihak sekolah, dikirim ke Admin Pusat sebagai dasar tindak lanjut. Ini belum jadwal resmi. Proses menghubungi sekolah dicatat lewat "Catat Aktivitas".')
             ->schema([
-                Radio::make('bersedia')->label('Sekolah bersedia melaksanakan?')->required()->live()
-                    ->options(['1' => 'Bersedia', '0' => 'Belum bersedia / masih dibahas']),
-                Textarea::make('jadwal_diinginkan')->label('Pilihan hari dan tanggal')->rows(2)
-                    ->visible($bersedia)->required($bersedia),
+                Radio::make('hasil_koordinasi')->label('Hasil koordinasi')->required()->live()
+                    ->options(HasilKoordinasi::options()),
+                Textarea::make('jadwal_diinginkan')->label(fn (Get $get) => $mintaJadwal($get) ? 'Jadwal yang diminta sekolah (opsional)' : 'Pilihan hari dan tanggal')->rows(2)
+                    ->visible(fn (Get $get) => $bersedia($get) || $mintaJadwal($get))->required($bersedia),
                 TextInput::make('waktu_diinginkan')->label('Waktu pelaksanaan')->maxLength(255)
                     ->visible($bersedia)->required($bersedia),
                 TextInput::make('jumlah_sesi_diusulkan')->label('Jumlah sesi pelatihan')->integer()->minValue(1)->maxValue(50)
@@ -149,31 +152,34 @@ final class ProgramMantapActions
             ])
             ->action(function (Action $action, ProgramMantap $record, array $data) use ($after) {
                 RunsDomainAction::run($action, fn () => app(LaporkanKoordinasi::class)->handle(auth()->user(), $record, $data), 'Laporan koordinasi dikirim');
+                $record->refresh();
                 $after?->__invoke();
             });
     }
 
+    /**
+     * Track record of the mentor's work (owner decision 2 Dec 2026): kind, date, note. It never
+     * changes the programme status; sessions are reported in Kegiatan Saya.
+     */
     public static function catatAktivitas(?Closure $after = null): Action
     {
-        $untukSesi = fn (Get $get): bool => AktivitasProgram::tryFrom((string) $get('aktivitas'))?->untukSesi() ?? false;
-
         return Action::make('catatAktivitas')
             ->label('Catat Aktivitas')
-            ->icon('heroicon-o-clipboard-document-check')
+            ->icon('heroicon-o-plus')
+            ->color('gray')
             ->visible(fn (ProgramMantap $record) => Gate::allows('catatAktivitas', $record))
+            ->modalHeading('Catat Aktivitas')
+            ->modalDescription('Rekam jejak komunikasi dan pekerjaan Anda. Tidak mengubah status program; kesimpulan koordinasi dilaporkan lewat "Hasil Koordinasi".')
             ->fillForm(['tanggal_aktivitas' => today()->toDateString()])
-            ->schema(fn (ProgramMantap $record) => [
-                Select::make('aktivitas')->label('Jenis aktivitas')->required()->live()
-                    ->options(self::aktivitasOptions($record)),
-                Select::make('kegiatan_id')->label('Sesi')
-                    ->options(fn () => $record->kegiatan()->whereIn('status', [StatusKegiatan::BelumDimulai->value, StatusKegiatan::SedangBerlangsung->value])->get()
-                        ->mapWithKeys(fn ($k) => [$k->id => "{$k->nama_sesi} · {$k->tanggal->translatedFormat('d M Y')} · {$k->status->label()}"])->all())
-                    ->visible($untukSesi)->required($untukSesi),
+            ->schema([
+                Select::make('aktivitas')->label('Jenis aktivitas')->required()->native(false)
+                    ->options(collect(AktivitasProgram::aktivitasMentor())->mapWithKeys(fn (AktivitasProgram $a) => [$a->value => $a->label()])->all()),
                 DatePicker::make('tanggal_aktivitas')->label('Tanggal aktivitas')->required()->maxDate(today()),
                 Textarea::make('catatan')->label('Catatan')->required()->rows(3)->maxLength(2000),
             ])
             ->action(function (Action $action, ProgramMantap $record, array $data) use ($after) {
                 RunsDomainAction::run($action, fn () => app(CatatAktivitasProgram::class)->handle(auth()->user(), $record, $data), 'Aktivitas dicatat');
+                $record->refresh();
                 $after?->__invoke();
             });
     }
@@ -181,27 +187,30 @@ final class ProgramMantapActions
     public static function tetapkanJadwal(?Closure $after = null): Action
     {
         return Action::make('tetapkanJadwal')
-            ->label(fn (ProgramMantap $record) => $record->jumlah_sesi === null ? 'Tetapkan Jadwal' : 'Tambah Sesi / Ubah Jumlah')
+            ->label(fn (ProgramMantap $record) => $record->jumlah_sesi === null ? 'Tetapkan Jadwal' : 'Tambah Sesi')
             ->icon('heroicon-o-calendar-days')
             ->visible(fn (ProgramMantap $record) => Gate::allows('jadwalkan', $record))
             ->modalWidth('4xl')
             ->modalDescription(fn (ProgramMantap $record) => $record->jumlah_sesi === null
                 ? "Usulan mentor: {$record->jumlah_sesi_diusulkan} sesi, {$record->jadwal_diinginkan}, {$record->waktu_diinginkan}."
-                : 'Sesi yang sudah ada diubah lewat halaman sekolah (Jadwal Ulang / Ubah Detail).')
+                : 'Sudah terjadwal '.self::sesiTerjadwal($record)." dari {$record->jumlah_sesi} sesi. Tambahkan sesi baru di bawah, atau ubah total sesi program. "
+                    .'Tanggal sesi yang sudah ada diubah dari halaman sekolah (Jadwal Ulang).')
             ->fillForm(fn (ProgramMantap $record) => [
                 'jumlah_sesi' => $record->jumlah_sesi ?? $record->jumlah_sesi_diusulkan,
                 'sesi' => $record->jumlah_sesi === null ? [[]] : [],
             ])
             ->schema([
-                TextInput::make('jumlah_sesi')->label('Jumlah sesi program')->required()->integer()->minValue(1)->maxValue(50),
-                Select::make('jenis_kegiatan_id')->label('Jenis kegiatan')
-                    ->required(fn (Get $get) => count($get('sesi') ?? []) > 0)
-                    ->options(fn () => JenisKegiatan::query()->where('aktif', true)->orderBy('nama')->pluck('nama', 'id')->all()),
-                Repeater::make('sesi')->label('Sesi yang dijadwalkan')
+                TextInput::make('jumlah_sesi')->label('Total sesi program')->required()->integer()->minValue(1)->maxValue(50)
+                    ->helperText(fn (ProgramMantap $record) => $record->jumlah_sesi === null
+                        ? 'Jumlah seluruh sesi yang akan dilaksanakan. Tidak harus dijadwalkan semua sekarang.'
+                        : 'Termasuk '.self::sesiTerjadwal($record).' sesi yang sudah terjadwal; tidak boleh lebih kecil dari itu.'),
+                Repeater::make('sesi')->label(fn (ProgramMantap $record) => $record->jumlah_sesi === null ? 'Sesi yang dijadwalkan sekarang' : 'Sesi baru')
                     ->addActionLabel('Tambah sesi')
                     ->defaultItems(0)
                     ->columns(3)
-                    ->helperText('Sesi lain dapat ditambahkan kemudian. Lokasi dan tautan boleh dikosongkan.')
+                    ->helperText(fn (ProgramMantap $record) => $record->jumlah_sesi === null
+                        ? 'Minimal satu sesi. Sisa sesi dapat ditambahkan kemudian. Lokasi dan tautan boleh dikosongkan.'
+                        : 'Kosongkan jika hanya mengubah total sesi. Lokasi dan tautan boleh dikosongkan.')
                     ->schema([
                         DatePicker::make('tanggal')->required(),
                         TimePicker::make('waktu_mulai')->label('Mulai')->seconds(false)->required(),
@@ -236,15 +245,10 @@ final class ProgramMantapActions
         ];
     }
 
-    /** @return array<string, string> */
-    private static function aktivitasOptions(ProgramMantap $record): array
+    /** Sessions already scheduled for the programme (cancelled ones excluded). */
+    private static function sesiTerjadwal(ProgramMantap $record): int
     {
-        $adaSesi = $record->jumlah_sesi !== null;
-
-        return collect(AktivitasProgram::dicatatMentor())
-            ->filter(fn (AktivitasProgram $a) => $adaSesi || ! $a->untukSesi())
-            ->mapWithKeys(fn (AktivitasProgram $a) => [$a->value => $a->label()])
-            ->all();
+        return $record->kegiatan()->where('status', '<>', StatusKegiatan::Dibatalkan->value)->count();
     }
 
     private static function metode(mixed $id): ?MetodeKegiatan

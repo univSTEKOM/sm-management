@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Gate;
  * Detail Sekolah (PRD 13.3, UI brief section "Detail Sekolah"). Activities of both stages
  * and the contacts are relation managers below these tabs. Report notes and certificate
  * links follow their own abilities (laporan.view_detail, sertifikat.open_link), so a mentor
- * who may see every school (A-01) still sees notes and links only for assigned schools.
+ * who reads every school still sees notes and links only for assigned schools.
  */
 class SekolahInfolist
 {
@@ -91,6 +91,11 @@ class SekolahInfolist
                             ->schema([
                                 RepeatableEntry::make('laporanRevisi')
                                     ->hiddenLabel()
+                                    // Per activity, not per school: a mentor assigned to one session must not read the
+                                    // notes of other mentors' sessions or of a programme they do not hold (R-01, PHASE_LOG 28 Nov).
+                                    ->state(fn (Sekolah $record) => $record->laporanRevisi()->with(['kegiatan.program', 'kegiatan.sekolah', 'penulis'])->get()
+                                        ->filter(fn ($revisi) => Gate::allows('viewDetail', $revisi->kegiatan))
+                                        ->values())
                                     ->placeholder('Belum ada catatan laporan.')
                                     ->columns(4)
                                     ->schema([

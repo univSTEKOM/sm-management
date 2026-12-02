@@ -7,6 +7,7 @@ use App\Domain\Program\Enums\AktivitasProgram;
 use App\Domain\Program\Enums\StatusProgram;
 use App\Domain\Program\Models\ProgramMantap;
 use App\Domain\Program\Models\ProgramMantapLog;
+use App\Domain\Sertifikat\Support\SertifikatRegistry;
 use App\Domain\Shared\Enums\StatusKegiatan;
 use App\Models\User;
 
@@ -66,6 +67,11 @@ final class ProgramProgress
         }
 
         $program->save();
+
+        // Owner decision 1 Dec 2026: a finished programme gets one certificate record.
+        if ($program->status === StatusProgram::Selesai) {
+            SertifikatRegistry::untukProgram($program);
+        }
     }
 
     /** A report on one session of a programme (from either mentor report path). */

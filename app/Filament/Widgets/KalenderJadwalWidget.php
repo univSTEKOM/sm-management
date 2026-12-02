@@ -10,12 +10,16 @@ use App\Domain\Shared\Enums\Role;
 use App\Domain\Shared\Enums\StatusKegiatan;
 use App\Domain\Shared\Enums\Tahap;
 use App\Filament\Admin\Resources\Sekolahs\SekolahResource;
+use App\Filament\Mentor\Resources\Sekolahs\SekolahResource as MentorSekolahResource;
 use App\Filament\Support\RescheduleFormSchema;
 use App\Filament\Support\RunsDomainAction;
 use App\Filament\Support\ScopedOptions;
 use App\Models\User;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Select;
+use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Gate;
@@ -50,6 +54,27 @@ class KalenderJadwalWidget extends FullCalendarWidget
         }
     }
 
+    /** Filters above the calendar; each one is bound to the public property of the same name. */
+    public function filterForm(Schema $schema): Schema
+    {
+        $filter = fn (string $name, string $label, string $semua, Closure $options) => Select::make($name)
+            ->label($label)
+            ->placeholder($semua)
+            ->options($options)
+            ->live()
+            ->extraFieldWrapperAttributes(['data-testid' => 'filter-'.$name]);
+
+        return $schema
+            ->columns(['default' => 2, 'md' => 4])
+            ->components([
+                $filter('tahap', 'Jenis', 'Semua jenis', fn () => $this->tahapOptions()),
+                $filter('status', 'Status', 'Semua status', fn () => $this->statusOptions()),
+                $filter('cabang', 'Cabang', 'Semua cabang', fn () => $this->cabangOptions())
+                    ->visible(fn () => $this->cabangOptions() !== []),
+                $filter('mentor', 'Mentor', 'Semua mentor', fn () => $this->mentorOptions()),
+            ]);
+    }
+
     /** @param array{start: string, end: string, timezone: string} $info */
     public function fetchEvents(array $info): array
     {
@@ -64,7 +89,8 @@ class KalenderJadwalWidget extends FullCalendarWidget
         ])
             ->limit(1000)
             ->get()
-            ->map(fn (Kegiatan $kegiatan) => KalenderEvent::from($kegiatan))
+            ->flatMap(fn (Kegiatan $kegiatan) => KalenderEvent::semua($kegiatan))
+            ->values()
             ->all();
     }
 
@@ -170,7 +196,7 @@ class KalenderJadwalWidget extends FullCalendarWidget
 
                 return view('filament.widgets.kalender-detail', [
                     'kegiatan' => $kegiatan,
-                    'bolehLihatDetail' => Gate::allows('viewDetail', $kegiatan),
+                    'bolehLihatDetail' => Gate::allows('viewLokasi', $kegiatan),
                 ]);
             })
             ->modalSubmitAction(false)
@@ -238,7 +264,8 @@ class KalenderJadwalWidget extends FullCalendarWidget
     /** Scoped lookup: a record outside the user's scope resolves to 404, whatever id the client sends. */
     private function resolve(array $arguments, string $ability): Kegiatan
     {
-        $id = (int) ($arguments['kegiatan'] ?? ($arguments['event']['id'] ?? 0));
+        // A 2-day initial training's second entry has the id "{id}-hari2".
+        $id = (int) strtok((string) ($arguments['kegiatan'] ?? ($arguments['event']['id'] ?? 0)), '-');
 
         return Kegiatan::query()
             ->visibleTo(auth()->user(), $ability)
@@ -249,17 +276,14 @@ class KalenderJadwalWidget extends FullCalendarWidget
     private function sekolahUrl(Kegiatan $kegiatan): ?string
     {
         $user = auth()->user();
-        $panel = Filament::getCurrentPanel()?->getId();
+        $resources = Filament::getCurrentPanel()?->getResources() ?? [];
 
         if ($user === null || ! Gate::forUser($user)->allows('view', $kegiatan->sekolah)) {
             return null;
         }
 
-        $resource = match ($panel) {
-            'admin' => SekolahResource::class,
-            'mentor' => \App\Filament\Mentor\Resources\Sekolahs\SekolahResource::class,
-            default => null,
-        };
+        $resource = collect([SekolahResource::class, MentorSekolahResource::class])
+            ->first(fn (string $resource) => in_array($resource, $resources, true));
 
         return $resource === null ? null : $resource::getUrl('view', ['record' => $kegiatan->sekolah_id]);
     }

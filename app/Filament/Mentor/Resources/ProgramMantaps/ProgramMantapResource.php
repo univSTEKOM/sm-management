@@ -40,7 +40,8 @@ class ProgramMantapResource extends Resource
     {
         $user = auth()->user();
 
-        return $user !== null && $user->aktif && $user->role === Role::Mentor;
+        // Superadmin (full access) may open the mentor panel's read pages; data and actions follow the policies.
+        return $user !== null && $user->aktif && in_array($user->role, [Role::Mentor, Role::Superadmin], true);
     }
 
     public static function getEloquentQuery(): Builder

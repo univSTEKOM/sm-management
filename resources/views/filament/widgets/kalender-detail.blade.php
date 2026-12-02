@@ -34,10 +34,12 @@
         <div class="grid grid-cols-3 gap-3 px-3.5 py-2.5">
             <dt class="font-medium text-gray-500 dark:text-gray-400">Tanggal &amp; Waktu</dt>
             <dd class="col-span-2 text-gray-900 dark:text-white">
-                <div>{{ $kegiatan->tanggal->translatedFormat('l, d F Y') }}</div>
-                <div class="text-xs text-gray-500 dark:text-gray-400">
-                    {{ substr((string) $kegiatan->waktu_mulai, 0, 5) }} – {{ substr((string) $kegiatan->waktu_selesai, 0, 5) }} WIB
-                </div>
+                @foreach ($kegiatan->hari() as $i => $hari)
+                    <div @class(['mt-1' => $i > 0])>
+                        {{ $hari['tanggal']->translatedFormat('l, d F Y') }}@if ($kegiatan->jumlahHari() === 2) <span class="text-xs text-gray-500 dark:text-gray-400">(hari ke-{{ $i + 1 }})</span>@endif
+                    </div>
+                    <div class="text-xs text-gray-500 dark:text-gray-400">{{ $hari['mulai'] }} – {{ $hari['selesai'] }} WIB</div>
+                @endforeach
             </dd>
         </div>
 

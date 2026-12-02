@@ -33,9 +33,15 @@ class User extends Authenticatable implements FilamentUser
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
-    public const PANEL_ADMIN = 'admin';
+    public const PANEL_SUPERADMIN = 'superadmin';
+
+    public const PANEL_PUSAT = 'pusat';
+
+    public const PANEL_CABANG = 'cabang';
 
     public const PANEL_MENTOR = 'mentor';
+
+    public const PANEL_SERTIFIKAT = 'sertifikat';
 
     /**
      * Get the attributes that should be cast.
@@ -61,18 +67,24 @@ class User extends Authenticatable implements FilamentUser
         return $this->belongsTo(Cabang::class);
     }
 
-    /** TD-12: mentors use the mentor panel; Superadmin, Admin Pusat and Admin Cabang use the admin panel. */
+    /**
+     * TD-12 (revisi 30 Nov 2026): one panel per role; an inactive account opens none.
+     * Superadmin (full access) may open every panel and switch from the user menu; every other
+     * role opens only its own panel.
+     */
     public function canAccessPanel(Panel $panel): bool
     {
-        if (! $this->aktif) {
+        if ($this->homePanelId() === null) {
             return false;
         }
 
-        return match ($panel->getId()) {
-            self::PANEL_ADMIN => $this->role->isAdmin(),
-            self::PANEL_MENTOR => $this->role === Role::Mentor,
-            default => false,
-        };
+        return $this->role === Role::Superadmin || $panel->getId() === $this->homePanelId();
+    }
+
+    /** The panel this account works in, or null when the account is inactive. */
+    public function homePanelId(): ?string
+    {
+        return $this->aktif ? $this->role->panelId() : null;
     }
 
     public function hasRole(Role $role): bool

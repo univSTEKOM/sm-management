@@ -24,6 +24,7 @@ use App\Filament\Mentor\Resources\Sekolahs\Pages\ListSekolahs as MentorListSekol
 use App\Filament\Mentor\Resources\Sekolahs\Pages\ViewSekolah as MentorViewSekolah;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -46,7 +47,7 @@ beforeEach(function () {
 function adminPanel(User $user): void
 {
     test()->actingAs($user);
-    Filament::setCurrentPanel('admin');
+    Filament::setCurrentPanel($user->role->panelId());
 }
 
 describe('list (PRD 13.2, AC-SCH-04..08)', function () {
@@ -140,10 +141,10 @@ describe('list (PRD 13.2, AC-SCH-04..08)', function () {
 
 describe('detail (PRD 13.3) and header actions', function () {
     test('AC-SCH-17 detail page shows the tabs; another branch school is refused (404 via scoped query, plan 4.5)', function () {
-        $this->actingAs($this->acA)->get("/admin/sekolah/{$this->sekolahA->id}")
+        $this->actingAs($this->acA)->get("/cabang/sekolah/{$this->sekolahA->id}")
             ->assertOk()->assertSee('Ringkasan')->assertSee('Penugasan Mentor')->assertSee('Progres &amp; Catatan', false)->assertSee('Riwayat')->assertSee('Sertifikat');
 
-        $this->actingAs($this->acA)->get("/admin/sekolah/{$this->sekolahB->id}")->assertNotFound();
+        $this->actingAs($this->acA)->get("/cabang/sekolah/{$this->sekolahB->id}")->assertNotFound();
     });
 
     test('header actions follow the matrix: assign SA/AP, MOU SA/AP, correction SA only, archive in scope', function () {
@@ -206,8 +207,8 @@ describe('detail (PRD 13.3) and header actions', function () {
         $this->actingAs($this->mentor)->get($downloadUrl)->assertForbidden();
 
         // Detail page displays the download link to SA/AP but hides it from Admin Cabang and Mentor
-        $this->actingAs($this->sa)->get("/admin/sekolah/{$fresh->id}")->assertOk()->assertSee('mou-alpha.pdf');
-        $this->actingAs($this->acA)->get("/admin/sekolah/{$fresh->id}")->assertOk()->assertSee('Sudah MOU')->assertDontSee($downloadUrl);
+        $this->actingAs($this->sa)->get("/superadmin/sekolah/{$fresh->id}")->assertOk()->assertSee('mou-alpha.pdf');
+        $this->actingAs($this->acA)->get("/cabang/sekolah/{$fresh->id}")->assertOk()->assertSee('Sudah MOU')->assertDontSee($downloadUrl);
     });
 
     test('archive refused with open activities shows the domain message and keeps the school', function () {
@@ -239,12 +240,12 @@ describe('activities and certificates on the detail page (AC-SCH-09/10)', functi
         $awal = Fixtures::kegiatan($this->sekolahA, $this->mentor, ['tahap' => Tahap::Awal->value, 'status' => StatusKegiatan::Selesai->value, 'tanggal' => now()->subDay()->toDateString()]);
         Sertifikat::create(['sekolah_id' => $this->sekolahA->id, 'tahap' => Tahap::Awal->value, 'kegiatan_acuan_id' => $awal->id, 'link' => 'https://drive.example.test/sertifikat-alpha.pdf']);
 
-        $this->actingAs($this->acA)->get("/admin/sekolah/{$this->sekolahA->id}?tab=sertifikat::data::tab")
+        $this->actingAs($this->acA)->get("/cabang/sekolah/{$this->sekolahA->id}?tab=sertifikat::data::tab")
             ->assertOk()
             ->assertSee('href="https://drive.example.test/sertifikat-alpha.pdf"', false)
             ->assertSee('target="_blank"', false);
 
-        // A mentor who may read every school (A-01) but is not assigned sees the status only.
+        // A mentor who reads every school but is not assigned sees the status only, not the link.
         $this->actingAs($this->mentorLain)->get("/mentor/sekolah/{$this->sekolahA->id}")
             ->assertOk()->assertSee('Tersedia')->assertDontSee('sertifikat-alpha.pdf');
     });
@@ -280,13 +281,17 @@ describe('proposal queue (AC-SCH-22/23)', function () {
         $this->usulanB = app(ProposeNarahubungChange::class)->handle($this->mentorB, $this->sekolahB, ['nama' => 'Pak Dedi', 'nomor_wa' => '0812 3333 4444']);
     });
 
-    test('AC-SCH-23 admin cabang only sees proposals of their branch; superadmin has no access', function () {
+    test('AC-SCH-23 admin cabang only sees proposals of their branch; superadmin sees all (full access)', function () {
         adminPanel($this->acA);
         Livewire::test(ListUsulanNarahubungs::class)
             ->assertCanSeeTableRecords([$this->usulanA])
             ->assertCanNotSeeTableRecords([$this->usulanB]);
 
-        $this->actingAs($this->sa)->get('/admin/usulan-narahubung')->assertForbidden();
+        adminPanel($this->sa);
+        Livewire::test(ListUsulanNarahubungs::class)->assertCanSeeTableRecords([$this->usulanA, $this->usulanB]);
+        $this->actingAs($this->sa)->get('/superadmin/usulan-narahubung')->assertOk();
+        // Superadmin may also open the other panels (panel switch).
+        $this->actingAs($this->sa)->get('/pusat/usulan-narahubung')->assertOk();
     });
 
     test('AC-SCH-22 admin pusat approves from the queue and the contact changes', function () {
@@ -305,7 +310,7 @@ describe('proposal queue (AC-SCH-22/23)', function () {
 });
 
 describe('mentor panel', function () {
-    test('mentor sees assigned schools by default and every school after clearing the filter (A-01)', function () {
+    test('owner decision 30 Nov 2026: mentor sees assigned schools by default and every school after clearing the filter', function () {
         $this->actingAs($this->mentor);
         Filament::setCurrentPanel('mentor');
 
@@ -316,13 +321,15 @@ describe('mentor panel', function () {
             ->assertCanSeeTableRecords([$this->sekolahA, $this->sekolahB]);
     });
 
-    test('unassigned school: no report notes tab and no proposal action; assigned school: proposal works', function () {
+    test('unassigned school: readable without report notes or proposal action; assigned school: proposal works', function () {
         $this->actingAs($this->mentor)->get("/mentor/sekolah/{$this->sekolahB->id}")
             ->assertOk()->assertDontSee('Progres &amp; Catatan', false);
 
         Filament::setCurrentPanel('mentor');
         Livewire::test(MentorViewSekolah::class, ['record' => $this->sekolahB->getRouteKey()])
             ->assertActionHidden('proposeNarahubung');
+        expect(fn () => app(ProposeNarahubungChange::class)->handle($this->mentor, $this->sekolahB, ['nama' => 'X', 'nomor_wa' => '08123456']))
+            ->toThrow(AuthorizationException::class);
 
         Livewire::test(MentorViewSekolah::class, ['record' => $this->sekolahA->getRouteKey()])
             ->assertActionVisible('proposeNarahubung')

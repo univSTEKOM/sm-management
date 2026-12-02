@@ -11,7 +11,7 @@ services:
     ports:
       - "8000:8000"
     # Container-only overrides; a developer's own .env stays untouched.
-    environment:
+    environment: &app-env
       DB_CONNECTION: pgsql
       DB_HOST: db
       DB_PORT: "5432"
@@ -22,6 +22,19 @@ services:
     depends_on:
       - db
     command: ["sleep", "infinity"]
+
+  # Runs routes/console.php schedules (initial training status follows its timetable).
+  scheduler:
+    build: ./docker/php
+    working_dir: /app
+    user: "1000:1000"
+    volumes:
+      - .:/app
+      - vendor:/app/vendor
+    environment: *app-env
+    depends_on:
+      - db
+    command: ["php", "artisan", "schedule:work"]
 
   db:
     image: postgres:17

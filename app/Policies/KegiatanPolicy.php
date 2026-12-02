@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Domain\Jadwal\Models\Kegiatan;
+use App\Domain\Shared\Enums\Tahap;
 use App\Models\User;
 use App\Support\Authorization\AccessConfig;
 use App\Support\Authorization\ScopeResolver;
@@ -24,6 +25,17 @@ class KegiatanPolicy
     public function viewDetail(User $user, Kegiatan $kegiatan): bool
     {
         return ScopeResolver::allows($user, 'laporan.view_detail', null, $kegiatan);
+    }
+
+    /**
+     * Location and meeting links. Initial training is one shared training for every class, so anyone
+     * who may see the activity may see where it takes place (owner decision 1 Dec 2026); other sessions
+     * follow the detail permission (R-01).
+     */
+    public function viewLokasi(User $user, Kegiatan $kegiatan): bool
+    {
+        return $this->viewDetail($user, $kegiatan)
+            || ($kegiatan->tahap === Tahap::Awal && $this->view($user, $kegiatan));
     }
 
     /** BR-ACT-05/11: open activities of non-archived schools only. */
@@ -48,10 +60,14 @@ class KegiatanPolicy
             && ScopeResolver::allows($user, 'kegiatan.assign_pelaksana', null, $kegiatan);
     }
 
-    /** Mentor report (BR-ACT-04): assigned mentor only, school not archived. */
+    /**
+     * Mentor report (BR-ACT-04): assigned mentor only, school not archived. Initial training is
+     * excluded: Admin Pusat sets its status (owner decision 30 Nov 2026).
+     */
     public function report(User $user, Kegiatan $kegiatan): bool
     {
-        return ! $kegiatan->sekolah->isArchived()
+        return $kegiatan->tahap !== Tahap::Awal
+            && ! $kegiatan->sekolah->isArchived()
             && ScopeResolver::allows($user, 'kegiatan.report', null, $kegiatan);
     }
 

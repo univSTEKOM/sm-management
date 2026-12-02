@@ -155,7 +155,7 @@ class SendSekolahNotifications
 
         $this->send(User::query()->where('aktif', true)->where('role', Role::AdminPusat->value)->get()->toBase(), $event->actorId, Notification::make()
             ->title('Laporan koordinasi baru')
-            ->body("{$program->mentor->name}: {$program->sekolah->nama}, status {$program->status->label()}.")
+            ->body("{$program->mentor->name}: {$program->sekolah->nama}. ".($program->hasil_koordinasi?->label() ?? 'Hasil belum diisi').", status {$program->status->label()}.")
             ->info());
     }
 

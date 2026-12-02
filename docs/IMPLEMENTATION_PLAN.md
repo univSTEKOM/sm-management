@@ -164,7 +164,7 @@ Setiap TD punya **gerbang**: komponen yang bergantung padanya tidak boleh diimpl
 | TD-10 | Jam pengiriman pengingat H-1 dan H+1 | Terbuka | Satu job harian pukul 07.00 WIB | Fase 7 |
 | TD-11 | Mekanisme pembaruan notifikasi | Terbuka | **Database notifications bawaan Filament dengan polling 60 detik** (memenuhi AC-NTF-01 tanpa server WebSocket). Alternatif Laravel Reverb tidak direkomendasikan untuk MVP karena butuh proses dan infrastruktur tambahan | Fase 7 |
 | ~~TD-12~~ | ~~Varian frontend Vue/React~~ | **Dihapus** | Tidak relevan, karena Inertia/Vue/React tidak dipakai | — |
-| **TD-12 (baru)** | Struktur panel Filament | **[DIPUTUSKAN v1.4]** dua panel | **Dua panel** dengan satu backend, satu tabel `users`, dan satu guard: `admin` (SA, AP, AC) dan `mentor` (M). Lihat 4.2 | Fase 1 |
+| **TD-12 (baru)** | Struktur panel Filament | **[DIREVISI 30 Nov 2026]** empat panel (sebelumnya dua panel, v1.4) | **Empat panel**, satu backend, satu tabel `users`, satu guard: `superadmin` (SA), `pusat` (AP), `cabang` (AC), `mentor` (M). Panel admin berbagi resource yang sama (tanpa duplikasi kode). Lihat 4.2 dan `docs/PHASE_LOG.md` | Fase 1 |
 | TD-13 (baru) | Pustaka kalender | Terbuka — implementasi menunggu kelulusan SP-07 | **Dievaluasi ulang di v1.2 (Bagian 3.4).** Kandidat utama `saade/filament-fullcalendar` **^5.0** (v5.0.0, FullCalendar 7), cadangan **^4.0** (FullCalendar 6), cadangan terakhir tampilan mingguan kustom. **Tidak dipasang sebelum spike SP-07 lulus.** Kalender read-only; perubahan jadwal hanya lewat domain action | Fase 4 (T-18) |
 | TD-14 (baru) | Multi-tenancy Filament untuk cabang | **[DIPUTUSKAN v1.4]** tanpa multi-tenancy Filament | **Tidak memakai fitur tenancy Filament.** Tenancy Filament dirancang untuk pengguna yang berpindah antar-tenant lewat URL, sedangkan di sini AP dan SA melihat lintas cabang, AC terkunci di satu cabang, dan mentor bekerja lintas cabang [A-03]. Pembatasan cabang memakai query scope domain + Policy (4.5) | Fase 1 |
 | TD-15 (baru) | Fitur bawaan Filament yang tidak ada di PRD | Terbuka | **Dinonaktifkan di MVP:** global search, bulk delete, ekspor/impor bawaan, registrasi, reset password via email. Alasan: di luar lingkup PRD (ekspor = P2, impor ditiadakan, reset password oleh SA) dan berisiko membocorkan data lintas cabang. Yang **diaktifkan:** halaman login, halaman profil (ganti password), database notifications. **Klarifikasi v1.4:** pencarian dan filter di tabel Resource (FR-SCH-06/07) tetap aktif; yang dinonaktifkan hanya *global search* lintas resource | Fase 1 |
@@ -331,6 +331,7 @@ Total dependensi runtime di luar ekosistem inti Laravel/Filament: **maksimal sat
 
 - Satu tabel `users`, satu guard `web`. `User::canAccessPanel()` menentukan panel: role `mentor` hanya ke `mentor`, role lain hanya ke `admin`. Akun nonaktif ditolak di kedua panel.
 - Navigasi di panel `admin` disaring per role lewat Policy (`viewAny`). Contoh: menu Pengguna, Data Master, dan Audit hanya muncul untuk SA. Ini hanya penyaringan tampilan; penegakannya tetap di Policy dan route.
+- **Revisi 30 Nov 2026:** atas permintaan pemilik produk dibuat empat panel; kekhawatiran duplikasi di bawah ditangani dengan mendaftarkan resource yang sama di tiga panel admin. Alasan awal (v1.4):
 - **Alasan dua panel, bukan empat:** SA, AP, dan AC memakai halaman yang sama dengan cakupan data berbeda, sehingga cukup dibedakan oleh Policy dan scope. Mentor punya pola kerja yang benar-benar berbeda (mobile, berbasis tugas), sehingga layak mendapat panel sendiri. Empat panel akan menggandakan kode tanpa manfaat.
 - Pembagian tanggung jawab per role mengikuti arahan pemilik produk:
 
@@ -865,7 +866,7 @@ Butir K lain: K-01 (pengecualian SA), K-02 (BR-AWL-04 juga berlaku untuk AP), K-
 
 | Asumsi | Titik implementasi | Bila asumsi berubah |
 |---|---|---|
-| **A-01** Mentor melihat seluruh sekolah Jateng | Flag `access.mentor_can_view_all_schools` di `AccessConfig`, dibaca query scope mentor. Halaman "Semua Sekolah" di panel mentor hanya muncul bila flag aktif | Ubah flag ke `false`: scope otomatis hanya sekolah tugas, menu tersembunyi. Test matriks dijalankan untuk kedua nilai |
+| **A-01** Mentor melihat seluruh sekolah Jateng | Flag `access.mentor_can_view_all_schools` di `AccessConfig`, dibaca query scope mentor. Halaman "Semua Sekolah" di panel mentor hanya muncul bila flag aktif | Ubah flag ke `false`: scope otomatis hanya sekolah tugas, menu tersembunyi. Test matriks dijalankan untuk kedua nilai **Diputuskan 30 Nov 2026:** mentor membaca semua sekolah dan jadwal (read-only) secara tetap di `AccessConfig`; flag dihapus. Lihat PHASE_LOG |
 | **A-02** Penugasan mentor oleh AP | Daftar role untuk `penugasan.assign` di `AccessConfig` | Ubah daftar role |
 | **A-03** Mentor lintas cabang | Tanpa constraint mentor–cabang | Tambah validasi di `AssignMentor` bila dibatasi |
 | **A-04** Volume belum ditentukan | Target NFR diuji dengan 5.000 sekolah / 50.000 kegiatan | Ulangi uji beban dengan angka nyata |

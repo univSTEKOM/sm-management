@@ -27,8 +27,13 @@ final class KalenderQuery
 
         ScopeResolver::applyToKegiatanQuery($query, $user, 'kegiatan.view');
 
-        $query->where('tanggal', '>=', Carbon::parse($from)->toDateString())
-            ->where('tanggal', '<', Carbon::parse($to)->toDateString());
+        $dari = Carbon::parse($from)->toDateString();
+        $sampai = Carbon::parse($to)->toDateString();
+
+        // A 2-day initial training also shows when only its second day is in range.
+        $query->where(fn ($q) => $q
+            ->where(fn ($h1) => $h1->where('tanggal', '>=', $dari)->where('tanggal', '<', $sampai))
+            ->orWhere(fn ($h2) => $h2->where('tanggal_hari2', '>=', $dari)->where('tanggal_hari2', '<', $sampai)));
 
         if (filled($filters['tahap'] ?? null)) {
             self::narrow($query, 'tahap', Tahap::tryFrom((string) $filters['tahap'])?->value);

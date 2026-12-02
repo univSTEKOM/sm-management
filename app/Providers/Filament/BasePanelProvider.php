@@ -7,7 +7,11 @@ use App\Filament\Auth\EditProfile;
 use App\Filament\Auth\Login;
 use App\Filament\Pages\DashboardSekolahMitra;
 use App\Http\Middleware\EnforceIdleTimeout;
+use App\Http\Middleware\SinkronkanStatusPelatihanAwal;
+use App\Models\User;
 use App\Support\Theme\BrandPalette;
+use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -24,15 +28,21 @@ use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Saade\FilamentFullCalendar\FilamentFullCalendarPlugin;
 
-class AdminPanelProvider extends PanelProvider
+/**
+ * Shared configuration of every panel (TD-12 revisi 30 Nov 2026: one panel per role).
+ *
+ * All panels use the same login, guard, `users` table, middleware and idle timeout. A panel
+ * only chooses its id, path, theme and the resources/pages it registers; data access is
+ * still decided by Policy + ScopeResolver, never by panel membership alone.
+ */
+abstract class BasePanelProvider extends PanelProvider
 {
-    public function panel(Panel $panel): Panel
+    protected function configure(Panel $panel, string $id, string $theme, bool $dashboard = true): Panel
     {
         return $panel
-            ->default()
-            ->id('admin')
-            ->path('admin')
-            ->viteTheme('resources/css/filament/admin/theme.css')
+            ->id($id)
+            ->path($id)
+            ->viteTheme("resources/css/filament/{$theme}/theme.css")
             ->login(Login::class)
             ->profile(EditProfile::class, isSimple: false)
             // Calendar (TD-13): standard MIT views only. `interaction` and every premium plugin stay unregistered.
@@ -44,15 +54,10 @@ class AdminPanelProvider extends PanelProvider
                 'primary' => BrandPalette::primary(),
                 'gray' => BrandPalette::gray(),
             ])
-            ->discoverResources(in: app_path('Filament/Admin/Resources'), for: 'App\Filament\Admin\Resources')
-            ->discoverPages(in: app_path('Filament/Admin/Pages'), for: 'App\Filament\Admin\Pages')
-            ->pages([
-                DashboardSekolahMitra::class,
-            ])
-            ->discoverWidgets(in: app_path('Filament/Admin/Widgets'), for: 'App\Filament\Admin\Widgets')
-            ->widgets([
-            ])
+            // The certificate panel has no school dashboard: its role reads no school data.
+            ->pages($dashboard ? [DashboardSekolahMitra::class] : [])
             ->navigationItems(self::linkNavigationItems())
+            ->userMenuItems(self::panelSwitchItems($id))
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
@@ -70,7 +75,62 @@ class AdminPanelProvider extends PanelProvider
             // Persistent: also applied to Livewire update requests of this panel.
             ->authMiddleware([
                 EnforceIdleTimeout::class,
+                // Fallback when the scheduler is not running: initial training status follows its schedule.
+                SinkronkanStatusPelatihanAwal::class,
             ], isPersistent: true);
+    }
+
+    /** Panel labels shown in the user menu switch, in menu order. */
+    public const PANEL_LABELS = [
+        'superadmin' => 'Panel Superadmin',
+        'pusat' => 'Panel Admin Pusat',
+        'cabang' => 'Panel Admin Cabang',
+        'mentor' => 'Panel Mentor',
+        'sertifikat' => 'Panel Admin Sertifikat',
+    ];
+
+    /** Icon per panel in the user menu switch. */
+    private const PANEL_ICONS = [
+        'superadmin' => Heroicon::OutlinedShieldCheck,
+        'pusat' => Heroicon::OutlinedBuildingOffice2,
+        'cabang' => Heroicon::OutlinedMapPin,
+        'mentor' => Heroicon::OutlinedAcademicCap,
+        'sertifikat' => Heroicon::OutlinedDocumentCheck,
+    ];
+
+    /**
+     * "Ganti panel" entries in the user (profile) menu: one per other panel the signed-in user may
+     * open. Only Superadmin can open more than one panel, so other roles see no entry. The target
+     * panel still authorizes every request.
+     *
+     * @return array<int, Action>
+     */
+    private static function panelSwitchItems(string $current): array
+    {
+        $items = [];
+        $sort = 0;
+
+        foreach (self::PANEL_LABELS as $id => $label) {
+            $sort++;
+
+            if ($id === $current) {
+                continue;
+            }
+
+            $items[] = Action::make("panel-{$id}")
+                ->label($label)
+                ->icon(self::PANEL_ICONS[$id])
+                ->sort($sort)
+                ->url(fn () => Filament::getPanel($id)->getUrl())
+                ->visible(function () use ($id): bool {
+                    $user = auth()->user();
+                    $panel = Filament::getPanel($id);
+
+                    return $user instanceof User && $panel !== null && $user->canAccessPanel($panel);
+                });
+        }
+
+        return $items;
     }
 
     /**

@@ -97,15 +97,16 @@ test('emails are unique case-insensitively and passwords need 8 characters', fun
         ]))->toThrow(ValidationException::class);
 });
 
-test('AC-USR-01 BR-USR-01 only superadmin manages accounts, including mentor accounts', function (string $role) {
+test('AC-USR-01 BR-USR-01 admin cabang and mentors manage no accounts; admin pusat no mentor accounts', function (string $role) {
     $actor = match ($role) {
         'admin_pusat' => User::factory()->adminPusat()->create(),
         'admin_cabang' => User::factory()->adminCabang($this->cabang)->create(),
         'mentor' => User::factory()->mentor()->create(),
     };
+    $createError = $role === 'admin_pusat' ? ValidationException::class : AuthorizationException::class;
     $mentor = User::factory()->mentor()->create(['name' => 'Asli']);
 
-    expect(fn () => app(CreateUser::class)->handle($actor, ['name' => 'X', 'email' => 'x@example.test', 'role' => 'mentor', 'password' => 'rahasia123']))->toThrow(AuthorizationException::class)
+    expect(fn () => app(CreateUser::class)->handle($actor, ['name' => 'X', 'email' => 'x@example.test', 'role' => 'mentor', 'password' => 'rahasia123']))->toThrow($createError)
         ->and(fn () => app(UpdateUser::class)->handle($actor, $mentor, ['name' => 'Diubah']))->toThrow(AuthorizationException::class)
         ->and(fn () => app(DeactivateUser::class)->handle($actor, $mentor))->toThrow(AuthorizationException::class)
         ->and(fn () => app(ResetUserPassword::class)->handle($actor, $mentor, 'rahasia123'))->toThrow(AuthorizationException::class);
@@ -262,4 +263,60 @@ test('FR-AUTH-03 a user changes their own password and clears the first-login ob
     expect(Hash::check('passwordbaru1', $user->fresh()->password))->toBeTrue()
         ->and($user->fresh()->wajib_ganti_password)->toBeFalse()
         ->and(AuditLog::where('aksi', 'user.password_change')->where('user_id', $user->id)->count())->toBe(1);
+});
+
+describe('owner decision 30 Nov 2026: admin pusat manages admin cabang accounts only', function () {
+    beforeEach(function () {
+        $this->ap = User::factory()->adminPusat()->create();
+        $this->ac = User::factory()->adminCabang($this->cabang)->create(['name' => 'Asli']);
+    });
+
+    test('creates, updates, resets, deactivates and activates an admin cabang account with audit', function () {
+        $baru = app(CreateUser::class)->handle($this->ap, [
+            'name' => 'Admin Kudus', 'email' => 'kudus@example.test', 'role' => Role::AdminCabang->value,
+            'cabang_id' => $this->cabang->id, 'password' => 'rahasia123',
+        ]);
+        app(UpdateUser::class)->handle($this->ap, $this->ac, ['name' => 'Diubah']);
+        app(ResetUserPassword::class)->handle($this->ap, $this->ac, 'rahasia456');
+        app(DeactivateUser::class)->handle($this->ap, $this->ac);
+        app(ActivateUser::class)->handle($this->ap, $this->ac->fresh());
+
+        expect($baru->role)->toBe(Role::AdminCabang)
+            ->and($this->ac->fresh()->name)->toBe('Diubah')
+            ->and($this->ac->fresh()->aktif)->toBeTrue()
+            ->and(AuditLog::where('user_id', $this->ap->id)->pluck('aksi')->all())
+            ->toContain('user.create', 'user.update', 'user.reset_password', 'user.deactivate', 'user.activate');
+    });
+
+    test('cannot hand out any role other than admin cabang, on create or by promotion', function (string $role) {
+        expect(fn () => app(CreateUser::class)->handle($this->ap, [
+            'name' => 'X', 'email' => 'x@example.test', 'role' => $role, 'cabang_id' => $this->cabang->id, 'password' => 'rahasia123',
+        ]))->toThrow(ValidationException::class)
+            ->and(fn () => app(UpdateUser::class)->handle($this->ap, $this->ac, ['role' => $role]))->toThrow(ValidationException::class);
+
+        expect($this->ac->fresh()->role)->toBe(Role::AdminCabang)
+            ->and(User::where('email', 'x@example.test')->exists())->toBeFalse();
+    })->with([Role::Superadmin->value, Role::AdminPusat->value, Role::Mentor->value]);
+
+    test('may move an admin cabang account to another branch', function () {
+        $lain = Cabang::factory()->create();
+
+        app(UpdateUser::class)->handle($this->ap, $this->ac, ['cabang_id' => $lain->id]);
+
+        expect($this->ac->fresh()->cabang_id)->toBe($lain->id);
+    });
+
+    test('cannot touch superadmin, admin pusat or mentor accounts', function (string $role) {
+        $target = match ($role) {
+            'superadmin' => $this->sa,
+            'admin_pusat' => User::factory()->adminPusat()->create(['name' => 'Asli']),
+            'mentor' => User::factory()->mentor()->create(['name' => 'Asli']),
+        };
+
+        expect(fn () => app(UpdateUser::class)->handle($this->ap, $target, ['name' => 'Diubah']))->toThrow(AuthorizationException::class)
+            ->and(fn () => app(DeactivateUser::class)->handle($this->ap, $target))->toThrow(AuthorizationException::class)
+            ->and(fn () => app(ResetUserPassword::class)->handle($this->ap, $target, 'rahasia123'))->toThrow(AuthorizationException::class);
+
+        expect($target->fresh()->aktif)->toBeTrue()->and($target->fresh()->name)->not->toBe('Diubah');
+    })->with(['superadmin', 'admin_pusat', 'mentor']);
 });

@@ -24,25 +24,98 @@ beforeEach(function () {
 });
 
 test('superadmin opens the account page', function () {
-    $this->actingAs($this->sa)->get('/admin/pengguna')->assertOk()->assertSee($this->sa->email);
+    $this->actingAs($this->sa)->get('/superadmin/pengguna')->assertOk()->assertSee($this->sa->email);
 });
 
-test('AC-USR-01 admin pusat and admin cabang get 403 on the account page', function (string $role) {
-    $user = $role === 'admin_pusat' ? User::factory()->adminPusat()->create() : User::factory()->adminCabang($this->cabang)->create();
+test('AC-USR-01 admin cabang gets 403 on the superadmin account page and has none of its own', function () {
+    $user = User::factory()->adminCabang($this->cabang)->create();
 
-    $this->actingAs($user)->get('/admin/pengguna')->assertForbidden();
-})->with(['admin_pusat', 'admin_cabang']);
+    $this->actingAs($user)->get('/superadmin/pengguna')->assertForbidden();
+    $this->actingAs($user)->get('/cabang/pengguna')->assertNotFound();
+    $this->actingAs($user)->get('/pusat/pengguna')->assertForbidden();
+});
 
-test('AC-USR-01 the account page component refuses admin pusat even when mounted directly', function () {
-    $this->actingAs(User::factory()->adminPusat()->create());
-    Filament::setCurrentPanel('admin');
+test('AC-USR-01 the account page component refuses admin cabang and mentor even when mounted directly', function (string $role) {
+    $this->actingAs($role === 'mentor' ? User::factory()->mentor()->create() : User::factory()->adminCabang($this->cabang)->create());
+    Filament::setCurrentPanel('superadmin');
 
     Livewire::test(ManageUsers::class)->assertForbidden();
+})->with(['admin_cabang', 'mentor']);
+
+describe('owner decision 30 Nov 2026: admin pusat manages admin cabang accounts', function () {
+    beforeEach(function () {
+        $this->ap = User::factory()->adminPusat()->create();
+        $this->ac = User::factory()->adminCabang($this->cabang)->create(['email' => 'ac.lama@example.test']);
+        $this->mentor = User::factory()->mentor()->create(['email' => 'mentor.lain@example.test']);
+        $this->apLain = User::factory()->adminPusat()->create(['email' => 'ap.lain@example.test']);
+    });
+
+    test('the list shows admin cabang accounts only, never superadmin, admin pusat or mentor accounts', function () {
+        $this->actingAs($this->ap)->get('/pusat/pengguna')->assertOk()
+            ->assertSee('ac.lama@example.test')
+            ->assertDontSee($this->sa->email)
+            ->assertDontSee('ap.lain@example.test')
+            ->assertDontSee('mentor.lain@example.test');
+
+        $this->actingAs($this->ap)->get('/superadmin/pengguna')->assertForbidden();
+        $this->actingAs($this->ap);
+        Filament::setCurrentPanel('pusat');
+        Livewire::test(ManageUsers::class)
+            ->assertCanSeeTableRecords([$this->ac])
+            ->assertCanNotSeeTableRecords([$this->sa, $this->apLain, $this->mentor]);
+    });
+
+    test('creates an admin cabang account through the resource', function () {
+        $this->actingAs($this->ap);
+        Filament::setCurrentPanel('pusat');
+
+        Livewire::test(ManageUsers::class)
+            ->callAction('create', data: [
+                'name' => 'Admin Solo',
+                'email' => 'admin.solo@example.test',
+                'role' => Role::AdminCabang->value,
+                'cabang_id' => $this->cabang->id,
+                'password' => 'awalan123',
+            ])
+            ->assertHasNoActionErrors();
+
+        expect(User::where('email', 'admin.solo@example.test')->sole()->role)->toBe(Role::AdminCabang);
+    });
+
+    test('cannot create a superadmin, admin pusat or mentor through the resource', function (string $role) {
+        $this->actingAs($this->ap);
+        Filament::setCurrentPanel('pusat');
+
+        Livewire::test(ManageUsers::class)
+            ->callAction('create', data: [
+                'name' => 'Penyusup',
+                'email' => 'penyusup@example.test',
+                'role' => $role,
+                'cabang_id' => $this->cabang->id,
+                'password' => 'awalan123',
+            ])
+            ->assertHasActionErrors();
+
+        expect(User::where('email', 'penyusup@example.test')->exists())->toBeFalse();
+    })->with([Role::Superadmin->value, Role::AdminPusat->value, Role::Mentor->value]);
+
+    test('edits, deactivates and reactivates an admin cabang account', function () {
+        $this->actingAs($this->ap);
+        Filament::setCurrentPanel('pusat');
+
+        Livewire::test(ManageUsers::class)
+            ->callTableAction('edit', $this->ac, data: ['name' => 'Admin Cabang Baru', 'email' => 'ac.lama@example.test', 'role' => Role::AdminCabang->value, 'cabang_id' => $this->cabang->id])
+            ->assertHasNoTableActionErrors()
+            ->callTableAction('nonaktifkan', $this->ac)
+            ->assertNotified('Akun dinonaktifkan');
+
+        expect($this->ac->fresh()->name)->toBe('Admin Cabang Baru')->and($this->ac->fresh()->aktif)->toBeFalse();
+    });
 });
 
 test('FR-MNT-01 superadmin creates a mentor account through the resource', function () {
     $this->actingAs($this->sa);
-    Filament::setCurrentPanel('admin');
+    Filament::setCurrentPanel('superadmin');
 
     Livewire::test(ManageUsers::class)
         ->callAction('create', data: [
@@ -62,7 +135,7 @@ test('FR-MNT-01 superadmin creates a mentor account through the resource', funct
 
 test('admin cabang account requires a branch in the form', function () {
     $this->actingAs($this->sa);
-    Filament::setCurrentPanel('admin');
+    Filament::setCurrentPanel('superadmin');
 
     Livewire::test(ManageUsers::class)
         ->callAction('create', data: [
@@ -76,7 +149,7 @@ test('admin cabang account requires a branch in the form', function () {
 test('superadmin edits an account and changes its role', function () {
     $user = User::factory()->adminPusat()->create();
     $this->actingAs($this->sa);
-    Filament::setCurrentPanel('admin');
+    Filament::setCurrentPanel('superadmin');
 
     Livewire::test(ManageUsers::class)
         ->callTableAction('edit', $user, data: [
@@ -92,7 +165,7 @@ test('superadmin edits an account and changes its role', function () {
 
 test('superadmin edits own name without role-assignment on self', function () {
     $this->actingAs($this->sa);
-    Filament::setCurrentPanel('admin');
+    Filament::setCurrentPanel('superadmin');
 
     Livewire::test(ManageUsers::class)
         ->callTableAction('edit', $this->sa, data: ['name' => 'Super Baru', 'email' => $this->sa->email])
@@ -106,7 +179,7 @@ test('superadmin edits own name without role-assignment on self', function () {
 test('superadmin resets a password from the table', function () {
     $user = User::factory()->mentor()->create();
     $this->actingAs($this->sa);
-    Filament::setCurrentPanel('admin');
+    Filament::setCurrentPanel('superadmin');
 
     Livewire::test(ManageUsers::class)
         ->callTableAction('resetPassword', $user, data: ['password' => 'sementara1', 'password_confirmation' => 'sementara1'])
@@ -120,7 +193,7 @@ test('BR-MNT-04 deactivating a mentor with active assignments is refused from th
     $mentor = User::factory()->mentor()->create();
     Fixtures::sekolah($this->cabang, $mentor);
     $this->actingAs($this->sa);
-    Filament::setCurrentPanel('admin');
+    Filament::setCurrentPanel('superadmin');
 
     Livewire::test(ManageUsers::class)
         ->mountTableAction('nonaktifkan', $mentor)
@@ -134,7 +207,7 @@ test('BR-MNT-04 deactivating a mentor with active assignments is refused from th
 test('FR-USR-02 superadmin deactivates and reactivates an account from the table', function () {
     $user = User::factory()->adminPusat()->create();
     $this->actingAs($this->sa);
-    Filament::setCurrentPanel('admin');
+    Filament::setCurrentPanel('superadmin');
 
     Livewire::test(ManageUsers::class)
         ->callTableAction('nonaktifkan', $user)
@@ -167,7 +240,7 @@ test('AC-AUTH-03 a deactivated account cannot log in and the attempt is audited'
 test('AC-AUTH-03 a session of a deactivated account loses panel access', function () {
     $user = User::factory()->adminPusat()->nonaktif()->create();
 
-    $this->actingAs($user)->get('/admin')->assertForbidden();
+    $this->actingAs($user)->get('/pusat')->assertForbidden();
 });
 
 test('TD-09 changing the initial password is optional: no redirect and no obligation notice', function () {

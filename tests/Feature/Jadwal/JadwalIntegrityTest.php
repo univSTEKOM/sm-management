@@ -13,6 +13,7 @@ use App\Domain\Jadwal\Actions\CreateSesiTindakLanjut;
 use App\Domain\Jadwal\Actions\RescheduleKegiatan;
 use App\Domain\Jadwal\Actions\UpdateKegiatanDetail;
 use App\Domain\Jadwal\Models\Kegiatan;
+use App\Domain\Laporan\Actions\AdminChangeStatus;
 use App\Domain\Laporan\Actions\ReportKegiatan;
 use App\Domain\Master\Models\AppSetting;
 use App\Domain\Master\Models\Cabang;
@@ -148,7 +149,7 @@ describe('optimistic lock (E9)', function () {
         $sekolah = ($this->mitra)();
         $sesi = app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)());
         $this->actingAs($this->ap);
-        Filament::setCurrentPanel('admin');
+        Filament::setCurrentPanel('pusat');
 
         Livewire::test(KegiatanTlRelationManager::class, ['ownerRecord' => $sekolah, 'pageClass' => ViewSekolah::class])
             ->mountTableAction('ubahDetail', $sesi)
@@ -229,16 +230,16 @@ describe('branch isolation through direct calls', function () {
         $sekolah->forceFill(['nama' => 'SMA Rahasia Cabang A'])->save();
         Fixtures::kegiatan($sekolah, $this->mentor, ['urutan' => 5]);
 
-        $this->actingAs($this->acB)->get("/admin/sekolah/{$sekolah->id}")->assertNotFound();
-        $this->actingAs($this->acB)->get('/admin/jadwal')->assertOk()->assertDontSee('SMA Rahasia Cabang A');
-        $this->actingAs($this->acA)->get('/admin/jadwal')->assertOk()->assertSee('SMA Rahasia Cabang A');
+        $this->actingAs($this->acB)->get("/cabang/sekolah/{$sekolah->id}")->assertNotFound();
+        $this->actingAs($this->acB)->get('/cabang/jadwal')->assertOk()->assertDontSee('SMA Rahasia Cabang A');
+        $this->actingAs($this->acA)->get('/cabang/jadwal')->assertOk()->assertSee('SMA Rahasia Cabang A');
     });
 
     test('a forged component call for another branch school creates nothing', function () {
         $sekolah = ($this->mitra)();
         $kelas = KategoriPelatihan::create(['nama' => 'Literasi Digital']);
         $this->actingAs($this->acB);
-        Filament::setCurrentPanel('admin');
+        Filament::setCurrentPanel('cabang');
 
         try {
             Livewire::test(KegiatanTlRelationManager::class, ['ownerRecord' => $sekolah, 'pageClass' => ViewSekolah::class])
@@ -267,12 +268,12 @@ describe('school status through the activity lifecycle', function () {
             ->and($awal->fresh()->status)->toBe(StatusKegiatan::BelumDimulai);
 
         // Running: overall status Sedang berlangsung.
-        $awal = app(ReportKegiatan::class)->handle($this->mentor, $awal->fresh(), StatusKegiatan::SedangBerlangsung, 'Mulai');
+        $awal = app(AdminChangeStatus::class)->handle($this->ap, $awal->fresh(), StatusKegiatan::SedangBerlangsung, 'Mulai');
         expect(refreshed($sekolah)->statusPelatihan())->toBe(StatusPelatihan::SedangBerlangsung)
             ->and(refreshed($sekolah)->posisi_tahap)->toBe(PosisiTahap::CalonMitra);
 
         // Finished: the school becomes a partner and the initial certificate record exists.
-        app(ReportKegiatan::class)->handle($this->mentor, $awal->fresh(), StatusKegiatan::Selesai, 'Selesai');
+        app(AdminChangeStatus::class)->handle($this->ap, $awal->fresh(), StatusKegiatan::Selesai);
         $s = refreshed($sekolah);
         expect($s->posisi_tahap)->toBe(PosisiTahap::MitraBelumTl)->and($s->tanggal_mitra)->not->toBeNull()
             ->and($s->statusPelatihan())->toBe(StatusPelatihan::SedangBerlangsung)
@@ -291,7 +292,7 @@ describe('school status through the activity lifecycle', function () {
         $sekolah = Fixtures::sekolah($this->cabangA, $this->mentor);
         $lama = app(CreateJadwalAwal::class)->handle($this->ap, $sekolah, ($this->awalInput)());
 
-        app(ReportKegiatan::class)->handle($this->mentor, $lama, StatusKegiatan::Dibatalkan, 'Sekolah mundur');
+        app(AdminChangeStatus::class)->handle($this->ap, $lama, StatusKegiatan::Dibatalkan, 'Sekolah mundur');
 
         expect(refreshed($sekolah)->posisi_tahap)->toBe(PosisiTahap::CalonMitra)
             ->and(refreshed($sekolah)->statusPelatihan())->toBe(StatusPelatihan::BelumDimulai);

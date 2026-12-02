@@ -37,7 +37,7 @@ class SekolahMitraTable extends TableWidget
     {
         /** @var User $user */
         $user = auth()->user();
-        $panel = Filament::getCurrentPanel()?->getId() ?? 'admin';
+        $panel = Filament::getCurrentOrDefaultPanel()->getId();
         $detail = fn (Sekolah $record) => route("filament.{$panel}.resources.sekolah.view", $record);
 
         return $table

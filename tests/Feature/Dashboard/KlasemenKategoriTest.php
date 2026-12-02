@@ -123,7 +123,7 @@ describe('scope and access', function () {
     });
 
     test('the widget is shown to every active role and hidden from guests and inactive users', function () {
-        foreach ([[$this->sa, 'admin'], [$this->ap, 'admin'], [$this->acA, 'admin'], [$this->mentor, 'mentor']] as [$user, $panel]) {
+        foreach ([[$this->sa, 'superadmin'], [$this->ap, 'pusat'], [$this->acA, 'cabang'], [$this->mentor, 'mentor']] as [$user, $panel]) {
             $this->actingAs($user);
             Filament::setCurrentPanel($panel);
             expect(KlasemenKategoriChart::canView())->toBeTrue();
@@ -143,7 +143,7 @@ describe('the chart', function () {
         ($this->mitra)($this->cabangA, [$this->jasa, $this->barber]);
         ($this->mitra)($this->cabangA, [$this->jasa]);
         $this->actingAs($this->ap);
-        Filament::setCurrentPanel('admin');
+        Filament::setCurrentPanel('pusat');
 
         $widget = Livewire::test(KlasemenKategoriChart::class)->instance();
         $data = (fn () => $this->getData())->call($widget);
@@ -165,7 +165,7 @@ describe('the chart', function () {
 
     test('with no partner schools yet no bar is highlighted as the winner', function () {
         $this->actingAs($this->ap);
-        Filament::setCurrentPanel('admin');
+        Filament::setCurrentPanel('pusat');
 
         $data = (fn () => $this->getData())->call(Livewire::test(KlasemenKategoriChart::class)->instance());
 
@@ -177,7 +177,7 @@ describe('the chart', function () {
         $panjang = KategoriPelatihan::create(['nama' => 'Konten Kreator, Live Sales, Musik AI + DJ dan Penyiaran Digital']);
         ($this->mitra)($this->cabangA, [$panjang]);
         $this->actingAs($this->ap);
-        Filament::setCurrentPanel('admin');
+        Filament::setCurrentPanel('pusat');
 
         $data = (fn () => $this->getData())->call(Livewire::test(KlasemenKategoriChart::class)->instance());
 

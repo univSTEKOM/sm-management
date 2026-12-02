@@ -379,3 +379,269 @@ Keputusan pemilik produk; mengubah usulan TD-09 pada butir "wajib ganti password
 - Kolom `wajib_ganti_password` dipertahankan tanpa penegakan (penanda masih memakai password awal), sehingga tidak perlu migrasi.
 - Risiko: password awal atau sementara yang diketahui Superadmin dapat tetap dipakai.
 
+## Status Pelatihan Awal otomatis — 30 Nov 2026
+
+Keputusan pemilik produk. Mengubah BR-ACT-04 khusus Pelatihan Awal. PRD belum direvisi.
+
+- Status mengikuti jadwal: Sedang Berlangsung selama jam pelatihan, Selesai setelah jam selesai (`PerbaruiStatusAwalOtomatis`, perintah `kegiatan:status-awal`, tiap menit).
+- Mentor tidak lagi melaporkan status Pelatihan Awal (`KegiatanPolicy::report`); mentor hanya melaporkan sesi Sekolah Mantap.
+- Admin Pusat mengoreksi atau membatalkan lewat `AdminChangeStatus` (aksi "Ubah Status" di menu Jadwal dan detail sekolah).
+- Matriks `AccessConfig` tidak diubah (`kegiatan.admin_status` tetap Admin Pusat saja).
+- Production memerlukan cron `php artisan schedule:run` tiap menit; belum dipasang.
+
+### Asumsi baru
+
+- Perubahan otomatis hanya dicatat di `audit_log` (tanpa pengguna), tanpa revisi laporan.
+- Status yang ditetapkan Admin Pusat tidak ditimpa sampai jadwal diubah lagi.
+- Pelatihan yang diundur tetapi terlanjur Selesai: Admin Pusat mengembalikan statusnya, lalu menjadwal ulang. Ditolak bila sertifikat sudah tersedia atau sesi Sekolah Mantap sudah ada.
+- Pada jalan pertama, semua Pelatihan Awal lampau yang masih terbuka menjadi Selesai.
+- Catatan koreksi boleh kosong hanya untuk status Selesai; status lain wajib beralasan.
+- Koreksi status sesi Sekolah Mantap oleh Admin Pusat (PD-05) tetap belum dibuat.
+
+### Verifikasi
+
+Pest dan Playwright **belum dijalankan** (Docker tidak tersedia di WSL).
+
+## Empat panel per role — 30 Nov 2026
+
+Permintaan pemilik produk. Merevisi TD-12 (sebelumnya dua panel: `/admin` untuk SA, AP, AC dan `/mentor`).
+
+| Panel | Path | Role | Isi |
+|---|---|---|---|
+| Superadmin | `/superadmin` | SA | Dasbor, Sekolah, Jadwal, Kalender, Program Sekolah Mantap, Usulan Narahubung, Pengguna, Audit Log, Data Master, Pengaturan |
+| Admin Pusat | `/pusat` (default) | AP | Dasbor, Sekolah, Jadwal, Kalender, Program Sekolah Mantap, Usulan Narahubung, Pengguna (akun Admin Cabang) |
+| Admin Cabang | `/cabang` | AC | Dasbor, Sekolah, Jadwal, Kalender, Usulan Narahubung (semua dibatasi cabang sendiri) |
+| Mentor | `/mentor` | M | Tidak berubah |
+
+- Satu aplikasi, satu tabel `users`, satu guard, satu login. Tidak ada tabel, model, atau resource baru/duplikat: ketiga panel admin mendaftarkan kelas yang sama dari `app/Filament/Admin` secara eksplisit (`*PanelProvider::RESOURCES`/`PAGES`); konfigurasi bersama di `BasePanelProvider`.
+- `User::canAccessPanel()`: hanya panel role sendiri (`Role::panelId()`), akun nonaktif tidak ke panel mana pun. Panel lain = 403; halaman yang tidak didaftarkan di panel sendiri = 404.
+- Pembatasan data tetap di backend (Policy + `ScopeResolver` + query ber-scope), tidak bergantung pada panel.
+- Login dari halaman login panel mana pun mengarahkan akun aktif ke panelnya sendiri (`PanelLoginResponse`).
+- `/` dan `/login` mengarah ke panel role (tamu ke `/pusat/login`). Tautan lama `/admin/...` dialihkan ke path yang sama di panel pengguna, sehingga bookmark tetap jalan. Notifikasi database tidak menyimpan URL, jadi tidak ada data yang perlu dimigrasi.
+- Tema ketiga panel admin tetap `resources/css/filament/admin/theme.css`.
+
+### Konflik dengan matriks `AccessConfig` (sudah diputuskan, lihat "Keputusan hak akses — 30 Nov 2026")
+
+Permintaan menyebut hak yang berbeda dari matriks yang sudah disetujui. Sesuai aturan proyek, matriks tidak diubah; panel memakai matriks saat ini:
+
+1. Superadmin "akses penuh": matriks menolak SA untuk lapor kegiatan, ubah status admin, tetapkan/buka sesi terakhir, kelola link sertifikat, putuskan usulan narahubung, buat TL setelah sesi terakhir.
+2. Admin Pusat "mengelola data admin cabang": `users.manage` hanya SA.
+3. Mentor "tidak boleh mengakses sekolah yang bukan tanggung jawabnya": asumsi A-01 (`access.mentor_can_view_all_schools = true`) membolehkan mentor membaca semua sekolah (read-only). Bisa dimatikan lewat config tanpa ubah kode.
+4. Admin Cabang "tidak boleh mengakses data cabang lain": `dashboard.branch_compare` = `all` untuk AC (agregat perbandingan cabang di klasemen).
+5. Audit log untuk Superadmin: `audit.view` ada di matriks, tetapi halaman audit belum dibuat.
+
+### Verifikasi
+
+PHPStan dan Pint lulus. Pest dan Playwright **belum dijalankan** (Docker tidak tersedia di WSL). Test akses lintas panel baru di `tests/Feature/Spike/SP02PanelAccessTest.php`.
+
+## Keputusan hak akses — 30 Nov 2026
+
+Keputusan pemilik produk atas konflik di bagian "Empat panel per role". Mengubah matriks `AccessConfig` (TD-08) dan PRD bagian 9; PRD belum direvisi. Tidak ada perubahan struktur database.
+
+### 1. Superadmin akses penuh
+
+- Semua ability di `AccessConfig` bernilai `all` untuk Superadmin (sebelumnya `none` untuk `sekolah.transfer`, `narahubung.propose`, `narahubung.decide`, `kontak_awal.record`, `program_mantap.coordinate`, `tl.create_after_last`, `kegiatan.report`, `kegiatan.admin_status`, `rangkaian.set_last`, `rangkaian.reopen`, `sertifikat.manage_link`). Dijaga oleh test yang memeriksa setiap ability.
+- Fitur yang sebelumnya tidak terlihat oleh Superadmin dan kini muncul karena Policy mengizinkan: Usulan Narahubung (didaftarkan di panel `/superadmin`), "Ubah Status" Pelatihan Awal, "Laporkan Status" sesi Sekolah Mantap (aksi baru `JadwalActions::laporSesi`, di menu Jadwal dan detail sekolah), "Lapor Koordinasi" dan "Catat Aktivitas" di halaman detail program.
+- `laporan_revisi.peran_penulis` dibatasi constraint (`mentor`/`admin_pusat`) dan tidak diubah: kolom ini mencatat **jalur** (laporan lapangan vs koreksi admin), bukan role. Laporan Superadmin memakai jalur `mentor`, koreksinya jalur `admin_pusat`; penulis asli tetap di `ditulis_oleh` dan `audit_log.role_saat_aksi`.
+- Usul narahubung dan pencatatan kontak awal tidak diberi halaman baru untuk Superadmin: Superadmin sudah dapat mengelola narahubung langsung, dan `kontak_awal.record`, `sekolah.transfer`, `rangkaian.*`, `sertifikat.manage_link` memang belum punya fitur.
+
+### 2. Admin Pusat mengelola akun Admin Cabang
+
+- Scope baru `akun_cabang` untuk `users.manage` dan `roles.assign` Admin Pusat. Logika di `App\Domain\Pengguna\Support\AccountScope` (dipakai `UserPolicy`, query `UserResource`, validasi role di `CreateUser`/`UpdateUser`).
+- Admin Pusat hanya melihat dan mengelola akun ber-role Admin Cabang (buat, ubah, pindah cabang, reset password, nonaktif/aktifkan). Akun Superadmin, Admin Pusat lain, dan Mentor tidak tampil di daftar (query ber-scope) dan ditolak di domain action (403). Role yang boleh diberikan hanya Admin Cabang (422 untuk role lain, termasuk promosi).
+- Menu Pengguna ditambahkan ke panel `/pusat`.
+- Asumsi (paling sedikit kewenangan): Admin Pusat **tidak** mengelola akun Mentor maupun Admin Pusat lain, karena keputusan hanya menyebut Admin Cabang.
+
+### 3. Mentor: baca semua, tulis hanya yang ditugaskan (dikoreksi pada hari yang sama)
+
+Versi pertama keputusan ini (mentor hanya melihat sekolah yang ditugaskan) dikoreksi pemilik produk. Yang berlaku:
+
+- **Baca (`all`)**: `sekolah.view`, `kegiatan.view` (termasuk jadwal mentor lain), `sertifikat.view_status`, `dashboard.view`, `klasemen.view`. Menggantikan asumsi A-01 (config `access.mentor_can_view_all_schools` dihapus, tidak lagi bisa diatur) dan scope `coordination` (PRD R-01).
+- **Baca terbatas (`assigned`/`none`)**: catatan laporan, tautan pertemuan, dan detail sertifikat (`laporan.view_detail`), tautan sertifikat (`sertifikat.open_link`), program Sekolah Mantap (`program_mantap.view`), perbandingan cabang (`dashboard.branch_compare`, `none`). Tidak diubah karena keputusan tidak menyebutnya; perlu konfirmasi bila mentor juga harus melihat catatan/tautan mentor lain.
+- **Tulis**: setiap ability tulis mentor bernilai `assigned` atau `none` (dijaga test). Laporan, usulan narahubung, koordinasi dan aktivitas program hanya untuk penugasannya; jadwal tidak bisa diubah mentor.
+- Ditegakkan di backend: semua domain action memanggil `Gate::authorize` dengan ability tulis (tidak ada yang memakai `view`); panel mentor tidak punya relation manager atau halaman edit.
+
+### 4. Halaman Audit Log
+
+- `AuditLogResource` (`/superadmin/audit-log`), hanya di panel Superadmin, dengan `AuditLogPolicy` (`audit.view`).
+- Kolom: waktu, pengguna (atau "Sistem"), role saat aksi, jenis aktivitas, data (entitas #id), IP. Filter: aktivitas, pengguna, role, data, rentang tanggal. Detail menampilkan perangkat dan tabel perubahan per kolom (sebelum/sesudah) bila tercatat.
+- Hanya baca: tidak ada aksi buat/ubah/hapus (tabel tetap append-only di database).
+
+### Catatan lain
+
+- `PermissionMatrixTest` di commit `34af318` mengharapkan `PJ` (mentor penanggung jawab sekolah) untuk `program_mantap.view/coordinate` Mentor, padahal `AccessConfig` sudah `assigned` sejak commit yang sama; test itu tidak pernah lulus. Ekspektasi diubah ke `T` karena aturan bisnisnya memang mentor program: keputusan 28 Nov 2026 butir 6 ("Mentor hanya melihat dan mengelola program yang ditugaskan") dan asumsinya ("Program tidak mensyaratkan mentor penanggung jawab sekolah"). `ScopeResolver::allowsProgram` juga hanya mengenal `all`/`assigned` (mentor program).
+- Menu panel kini: `/superadmin` + Usulan Narahubung + Audit Log; `/pusat` + Pengguna.
+
+### Verifikasi
+
+PHPStan dan Pint lulus. Pest dan Playwright **belum dijalankan** (Docker tidak tersedia di WSL).
+
+## Review akhir multi-panel dan hak akses — 30 Nov 2026
+
+### Backlog: permission ada, fitur belum ada
+
+Permission berikut sudah ada di `AccessConfig`, tetapi tidak ada kode yang memakainya. Fiturnya **belum dibuat** dan tidak boleh dianggap selesai:
+
+| Ability | Fitur yang belum ada | Catatan |
+|---|---|---|
+| `sekolah.transfer` | Transfer sekolah antarcabang | Koreksi cabang (`sekolah.correct_cabang`) sudah ada, khusus sekolah tanpa kegiatan |
+| `kontak_awal.record` | Pencatatan kontak awal oleh mentor | |
+| `rangkaian.set_last`, `rangkaian.reopen` | Menetapkan dan membuka kembali sesi terakhir | Kolom `is_sesi_terakhir` sudah dipakai `CreateSesiTindakLanjut` dan `ProgressRecalculator`, tetapi belum ada UI/action untuk mengisinya |
+| `sertifikat.manage_link` | Pengelolaan link sertifikat | Tidak ada action yang membuat/mengubah baris `sertifikat`; link hanya ditampilkan |
+| `kegiatan.delete` | Hapus jadwal | `KegiatanPolicy::delete` selalu `false` |
+| `dashboard.branch_compare` | Perbandingan statistik antarcabang | Klasemen (`klasemen.view`) sudah ada |
+| `sertifikat.view_status`, `dashboard.view` | Tidak dipakai langsung | Status sertifikat dan dasbor saat ini mengikuti `sekolah.view` |
+
+### Temuan (bawaan, sesuai aturan bisnis)
+
+- `DuplicateSekolahGuard::similarNames` menampilkan nama sekolah mirip dari semua cabang saat Admin Cabang mendaftarkan sekolah (AC-SCH-03, BR-SCH-03). Hanya nama, sesuai desain.
+- **Diperbaiki (bocor, bawaan sejak sebelum multi-panel):** tab "Progres & Catatan" dibuka per sekolah, lalu menampilkan catatan **semua** kegiatan sekolah itu. Mentor yang menjadi pelaksana satu sesi dapat membaca catatan sesi mentor lain dan sesi program milik mentor program lain. Kini setiap catatan disaring dengan `KegiatanPolicy::viewDetail` per kegiatan (`SekolahInfolist`). Test regresi: `SP03ScopeLeakTest` "R-01 ...".
+- **Terbuka (risiko rendah, belum diubah):** validasi email unik di `AccountRules` memeriksa semua akun, sehingga Admin Pusat dapat mengetahui bahwa suatu email sudah dipakai akun di luar wewenangnya (pesan "Email sudah dipakai akun lain").
+- **Terbuka (risiko rendah, bawaan):** filter Mentor di kalender (`KalenderJadwalWidget::mentorOptions`) menampilkan nama semua mentor aktif kepada Admin Cabang. Data kegiatan tetap dibatasi cabang.
+- **Perlu keputusan:** dengan mentor membaca semua sekolah, nama dan nomor WhatsApp narahubung serta riwayat narahubung semua sekolah juga terlihat oleh semua mentor.
+
+### Verifikasi
+
+PHPStan, Pint, dan `php -l` lulus. Pemeriksaan tanpa database (boot aplikasi: matriks vs `PermissionMatrixTest`, akses panel 4x4 dan akun nonaktif, daftar resource per panel, policy akun dan audit, diff audit, daftar route) lulus 301/301. Pest dan Playwright **belum dijalankan**: Docker tidak tersedia di WSL (`docker` tidak ditemukan; Docker Desktop terpasang di Windows tetapi integrasi WSL tidak aktif).
+
+
+## Ganti panel dari menu profil — 30 Nov 2026
+
+Keputusan pemilik produk: Superadmin (akses penuh) boleh membuka keempat panel dan berpindah lewat dropdown profil. Role lain tetap satu panel; menu ganti panel tidak tampil bagi mereka.
+
+- `User::canAccessPanel`: Superadmin aktif ke semua panel; role lain hanya panelnya. `BasePanelProvider::panelSwitchItems` menambah "Panel Superadmin/Admin Pusat/Admin Cabang/Mentor" di menu pengguna, hanya untuk panel yang boleh dibuka.
+- Di `/cabang` Superadmin melihat semua cabang (scope `all`), bukan satu cabang. Di `/mentor` Superadmin membuka Sekolah, Program, dan Kalender; "Kegiatan Saya" tetap khusus mentor.
+- Login Superadmin dari halaman login panel lain tetap di panel itu; role lain tetap diarahkan ke panelnya.
+- Verifikasi: PHPStan dan Pint lulus; Pest belum dijalankan (Docker tidak tersedia di WSL).
+
+## Pelatihan Awal di "Kegiatan Saya" mentor — 1 Des 2026
+
+Halaman mentor "Kegiatan Saya" hanya memuat kegiatan yang ditugaskan, sehingga Pelatihan Awal (yang boleh tanpa mentor pelaksana) tidak tampil. Sesuai keputusan mentor membaca semua jadwal, ditambah bagian baca-saja **Pelatihan Awal**: Pelatihan Awal mendatang semua sekolah aktif (scope `kegiatan.view`), dengan cabang. Tanpa tombol lapor (status diatur Admin Pusat). Lokasi dan tautan hanya tampil bila `viewDetail` mengizinkan; ini juga kini dicek eksplisit untuk semua kartu. Test: `SP03ScopeLeakTest` "R-01 mentor work page lists upcoming initial trainings ...". Pest belum dijalankan (Docker tidak tersedia di WSL).
+- **Revisi 1 Des 2026 (keputusan pemilik produk):** Pelatihan Awal adalah satu pelatihan bersama untuk semua kelas, jadi semua mentor perlu mengetahuinya. Bagian "Pelatihan Awal" kini memuat Pelatihan Awal yang masih terbuka (berapa pun tanggalnya) dan 30 hari terakhir, termasuk milik mentor sendiri. "Hari Ini & Mendatang" tidak lagi memuat Pelatihan Awal. Lokasi dan tautan Pelatihan Awal terlihat oleh semua yang boleh melihat kegiatannya (policy baru `KegiatanPolicy::viewLokasi`, dipakai di Kegiatan Saya, kalender, dan Jadwal). Catatan laporan tetap mengikuti `viewDetail`. Sesi Sekolah Mantap mentor lain tetap tanpa tautan.
+- **Revisi 1 Des 2026 (tampilan):** daftar Pelatihan Awal dipindah ke halaman mentor sendiri **"Pelatihan Awal"** (`/mentor/pelatihan-awal`, `App\Filament\Mentor\Pages\PelatihanAwal`), karena mencampur info semua sekolah dengan tugas mentor di "Kegiatan Saya" membingungkan. Halaman baca-saja: tab Mendatang (status terbuka, termasuk yang lewat tanggal dan "Menunggu status") dan Selesai (selesai/dibatalkan), dikelompokkan per tanggal, badge "Anda pelaksana", tanpa tombol. "Kegiatan Saya" kembali hanya berisi tugas mentor ditambah pengingat "N Pelatihan Awal dalam 7 hari ke depan → Lihat". Superadmin dapat membuka halaman ini. Test: `SP03ScopeLeakTest` (dua test R-01), `SP02PanelAccessTest`, e2e `sp04-mentor-mobile.spec.ts`.
+- **Revisi 1 Des 2026 (tugas):** pemilik produk menetapkan **semua mentor aktif bertugas di setiap Pelatihan Awal** (Pelatihan Awal membuka semua kelas); status tetap diatur Admin Pusat. "Kegiatan Saya" kini memuat Pelatihan Awal semua sekolah di "Hari Ini & Mendatang" dan "Riwayat Terakhir" sebagai tugas baca-saja (keterangan "status diatur Admin Pusat", tanpa tombol lapor; `KegiatanPolicy::report` tetap menolak tahap awal). Pengingat 7 hari dihapus. Halaman "Pelatihan Awal" tetap ada sebagai ikhtisar lengkap (termasuk yang menunggu status dan arsip selesai). Hak tulis tidak berubah.
+
+## Pengelolaan Sertifikat — 1 Des 2026
+
+Keputusan pemilik produk. Memindahkan penyerahan rekap presensi dari WhatsApp ke sistem dan melengkapi backlog `sertifikat.manage_link` (lihat "Review akhir multi-panel"). Mengubah BR-CRT-03, AC-CRT-01 (yang mengelola link), FR-CRT-01 (unit sertifikat), dan matriks `AccessConfig`. PRD belum direvisi.
+
+### Keputusan
+
+1. **Unit sertifikat**: satu Pelatihan Awal per sekolah (Sertifikat Beasiswa dan Sertifikat Pelatihan) dan satu per Program Sekolah Mantap yang **selesai** (Sertifikat Pelatihan). Sesi individual tidak punya sertifikat. Baris muncul setelah pelatihan selesai. **Klarifikasi 2 Des 2026:** setiap baris punya satu file rekap presensi dan **satu link SPS**; SPS Pelatihan Awal sudah memuat kedua jenis sertifikat, jadi tidak ada kolom link kedua.
+2. **Tahapan**: Menunggu Rekap Presensi → Rekap Presensi Tersedia (otomatis saat unggahan pertama) → Sertifikat Sedang Diproses → Sertifikat Tersedia (keduanya oleh Admin Sertifikat). "Tersedia" mensyaratkan link SPS sudah diinput.
+3. **Role baru Admin Sertifikat** (`admin_sertifikat`) dengan panel `/sertifikat` yang hanya berisi Pengelolaan Sertifikat (tanpa dasbor; `/sertifikat` mengalihkan ke daftar). Akun dibuat Superadmin lewat menu Pengguna. Tidak ada role "Admin Rekap Presensi".
+4. **Hak akses** (ability baru di `AccessConfig`):
+
+| Ability | SA | AP | AC | M | Admin Sertifikat |
+|---|---|---|---|---|---|
+| `sertifikat.kelola` (lihat daftar/detail) | A | A | - | - | A |
+| `sertifikat.rekap_upload` (unggah/ganti rekap) | A | - | - | - | - |
+| `sertifikat.rekap_download` | A | A | - | - | A |
+| `sertifikat.update_status` | - | - | - | - | A |
+| `sertifikat.manage_link` (sebelumnya SA/AP, belum dipakai) | - | - | - | - | A |
+| `sertifikat.riwayat` (riwayat + versi rekap lama) | A | - | - | - | A |
+| `sertifikat.open_link` | A | A | C | T | A |
+
+5. Menu **Pengelolaan Sertifikat** di `/superadmin`, `/pusat`, `/sertifikat` (resource yang sama `App\Filament\Admin\Resources\Sertifikats`). Daftar: No., Nama Sekolah, Kelas Pelatihan, Tanggal Pelaksanaan, Mentor, Status Rekap, Status Sertifikat, Aksi; cari nama sekolah; filter kelas, status rekap, status sertifikat; urut tanggal; pagination; 5 kartu ringkasan. Detail: Informasi Pelatihan (baca-saja, dari jadwal/program), Rekap Presensi, Proses Sertifikat, Link SPS, Riwayat Aktivitas.
+6. **Notifikasi** (database, dengan tautan ke detail di panel penerima): rekap diunggah/diganti → Admin Sertifikat; mulai diproses → SA + AP; Sertifikat Tersedia → SA + AP; link diganti setelah Tersedia → SA + AP. Pelaku tidak menerima notifikasinya sendiri.
+
+### Database
+
+Migrasi `2026_12_01_000001_add_pengelolaan_to_sertifikat.php` (cukup `php artisan migrate`):
+
+- `sertifikat`: + `program_id` (nullable, FK `program_mantap`), `status_proses`. Link SPS memakai kolom `link` yang sudah ada (pembuat/waktu di `diinput_oleh/_at`), satu per baris.
+- Unique `(sekolah_id, tahap)` diganti indeks parsial: satu Awal per sekolah, satu rangkaian TL lama (tanpa program) per sekolah, satu per program. Check: `program_id` hanya untuk tahap TL, status hanya 4 nilai (check URL `link` yang lama tetap berlaku).
+- Data lama dipertahankan: baris yang sudah punya link menjadi `tersedia`, lainnya `menunggu_rekap`. Program yang sudah Selesai mendapat baris sertifikat (acuan = sesi terakhir yang tidak dibatalkan).
+- Tabel baru append-only (trigger `history_append_only`): `sertifikat_rekap` (versi file rekap: yang berlaku hanya versi terbaru, file lama yang diganti tetap di disk privat `local/rekap-presensi` untuk audit) dan `sertifikat_riwayat` (unggah, ganti file, status, input/ganti link; pengguna dan waktu). Semua aksi juga dicatat di `audit_log`.
+- `down()` menghapus baris sertifikat program sebelum mengembalikan unique lama.
+- Migrasi `2026_12_02_000001_add_admin_sertifikat_role.php`: check `users_role_check` (dari `2026_11_22_000001`) ditambah `admin_sertifikat`; sempat terlewat sehingga `AkunSeeder` gagal (laporan pengguna 2 Des 2026). Migrasi ini juga membuang kolom `link_beasiswa*` dan `sertifikat_riwayat.jenis` bila database sempat menjalankan draf awal migrasi 1 Des.
+
+### Perubahan pada alur yang ada (minimal, karena terkait langsung)
+
+- `ProgramProgress::hitungStatus`: program yang menjadi Selesai memanggil `SertifikatRegistry::untukProgram` (membuat/menyesuaikan baris; tidak membuat jadwal/program).
+- `ProgressRecalculator`: baris sertifikat rangkaian TL lama dicari dengan `program_id IS NULL` agar tidak tertukar dengan baris program.
+- `Sertifikat::isTersedia()` kini berarti `status_proses = tersedia` (sebelumnya: link terisi). Dipakai `Sekolah::statusSertifikat` (PRD 15.4), BR-AWL-04 di `ReportKegiatan`, dan filter sertifikat di daftar Sekolah. Status tahap TL sekolah = Tersedia bila **semua** baris TL tersedia.
+
+### Konflik dengan keputusan sebelumnya (perlu konfirmasi)
+
+- **Superadmin tidak lagi `all` tanpa kecuali**: permintaan hanya memberi SA hak unggah/ganti/unduh rekap dan melihat status/link. Diterapkan kewenangan paling sedikit: SA `none` untuk `sertifikat.update_status` dan `sertifikat.manage_link`. Test "superadmin all" diberi pengecualian eksplisit. Jika SA harus tetap bisa mengubah status/link (misalnya sebagai cadangan), cukup ubah dua baris matriks.
+- **Admin Pusat** kehilangan pengelolaan link (BR-CRT-03 lama); kini pemantauan saja.
+
+### Asumsi baru
+
+- Admin Pusat tidak melihat riwayat aktivitas maupun versi rekap lama (permintaan hanya menyebut SA dan Admin Sertifikat); nama pengunggah dan waktu unggah terkini tetap terlihat.
+- Link SPS hanya bisa diinput saat status Sedang Diproses atau Tersedia; link tidak bisa dikosongkan, hanya diganti.
+- Admin Sertifikat boleh memundurkan status (mis. Tersedia → Sedang Diproses); tanggal terbit dikosongkan. "Menunggu Rekap Presensi" tidak bisa dipilih manual.
+- Mentor Pelatihan Awal: mentor pelaksana bila ada, selain itu "Semua mentor" (keputusan 1 Des 2026).
+- Ukuran maksimal file rekap 20 MB. Admin Cabang dan Mentor tidak diberi akses menu ini.
+- Kartu sertifikat di detail Sekolah, untuk sekolah dengan banyak program, hanya menampilkan satu link TL (tidak diubah).
+
+### Verifikasi
+
+- Lulus: `php -l`, Pint, PHPStan (0 error), `php artisan view:cache` (Blade terkompilasi), `route:list`, `npm run build`, dan pemeriksaan tanpa database (boot aplikasi: policy 6 role × 9 ability, akses 6 akun × 5 panel, resource per panel, helper model) 103/103.
+- **Pest dan Playwright belum dijalankan**: Docker tidak tersedia di WSL dan PHP host tidak punya `pdo_pgsql`. Test baru `tests/Feature/Sertifikat/PengelolaanSertifikatTest.php`; test yang diperbarui `PermissionMatrixTest` dan `SP02PanelAccessTest` (5 × 5 panel). Migrasi juga belum dijalankan pada PostgreSQL.
+
+### Pengelolaan Sertifikat — alur status otomatis (keputusan pemilik produk 2 Des 2026)
+
+- Status tidak lagi dipilih manual; tombol "Ubah Status" dan `UbahStatusSertifikat` dihapus.
+  - Unggah rekap pertama (Superadmin): Menunggu Rekap Presensi → Rekap Presensi Tersedia.
+  - Unduhan pertama versi terkini oleh Admin Sertifikat: → Sertifikat Sedang Diproses. Terjadi di endpoint `rekap-presensi.download` (`UnduhRekapPresensi`) setelah otorisasi dan file ditemukan; ditolak/404 tidak mengubah apa pun. Row lock mencegah transisi ganda.
+  - Simpan link SPS (Admin Sertifikat): → Sertifikat Tersedia; `tanggal_terbit` diisi saat link pertama, tidak berubah saat link diganti.
+- Setiap unduhan (semua role) dicatat di riwayat (`rekap_unduh`, migrasi `2026_12_02_000002`) dan `audit_log` (`sertifikat.rekap_unduh`). Unduhan SA/AP, unduhan ulang, dan unduhan versi lama tidak mengubah status.
+- Hak akses tidak berubah: `sertifikat.update_status` kini berarti "unduhan pertamanya memulai proses".
+- Rekap diganti setelah proses dimulai: status dan riwayat tetap; entri penggantian diberi catatan "perlu ditinjau", badge "Diganti, perlu ditinjau" tampil sampai Admin Sertifikat mengunduh versi baru; notifikasi Admin Sertifikat menyebut perlu ditinjau.
+- Riwayat ditampilkan kronologis (lama → baru), dengan role pelaku.
+- Asumsi: transisi otomatis tercatat juga sebagai entri `status` (catatan "Otomatis: …"); unduhan dianggap berhasil saat respons file dibuat (tidak bisa memastikan file selesai diterima browser).
+
+### Pengelolaan Sertifikat — Pelatihan Awal mengikuti jadwal (2 Des 2026)
+
+- Daftar, detail, badge navigasi, dan statistik Pengelolaan Sertifikat hanya memuat pelatihan yang **saat ini** selesai menurut jadwal (`Sertifikat::batasiPelatihanSelesai`). Untuk Pelatihan Awal acuannya status jadwal, yang diisi otomatis oleh scheduler (`kegiatan:status-awal`) dari tanggal dan jam, atau ditetapkan Admin Pusat. Program mengikuti status program; rangkaian mengikuti `tl_selesai_at`.
+- Pelatihan Awal yang dibalik dari Selesai (dibatalkan/dikoreksi sebelum sertifikat tersedia, BR-AWL-04) disembunyikan, tidak dihapus: rekap dan riwayatnya tetap, dan muncul kembali saat pelatihan awal selesai lagi. `kegiatan_acuan_id` ikut pindah ke jadwal Pelatihan Awal yang selesai terbaru.
+- Catatan dev: di luar Docker scheduler tidak jalan sendiri; jalankan `php artisan schedule:work` (atau `php artisan kegiatan:status-awal` manual).
+
+### Status Pelatihan Awal tanpa scheduler (2 Des 2026)
+
+- Status jadwal Pelatihan Awal (Belum Dimulai → Sedang Berlangsung → Selesai) sudah otomatis lewat scheduler (`kegiatan:status-awal`). Ditambah cadangan `SinkronkanStatusPelatihanAwal` (middleware panel, persistent): maksimal sekali per menit (kunci cache), request ke panel menjalankan `PerbaruiStatusAwalOtomatis` sebelum halaman dirender. Gagal tidak memutus halaman (di-`report`). Scheduler tetap jalur utama di Docker/production.
+- Zona waktu: `app.timezone` sudah `Asia/Jakarta` (WIB) sehingga status jadwal dihitung dengan jam WIB. Ditambah `'timezone' => 'Asia/Jakarta'` di koneksi `pgsql` agar kolom `timestamptz` (riwayat, audit, waktu unggah/unduh) tidak bergantung pada TimeZone server PostgreSQL (image Docker default UTC).
+
+### Program Sekolah Mantap — Laporan dan Aktivitas (keputusan pemilik produk 2 Des 2026)
+
+- Halaman detail program (admin dan mentor) disusun ulang:
+  1. Header: nama sekolah; subjudul kelas · status.
+  2. Informasi Program.
+  3. Narahubung Sekolah, dengan tombol Perbarui Narahubung.
+  4. Laporan dan Aktivitas: Hasil Koordinasi dan Riwayat Aktivitas.
+  - Di bawahnya tetap ada Sesi resmi dan Riwayat program (catatan sistem, dilipat).
+  - Tombol koordinasi, aktivitas, dan narahubung tidak lagi di header. Ketiganya adalah aksi halaman (`ProgramMantapDetailActions`) yang dirender di section masing-masing (`filament/program/aksi.blade.php`). Header admin tetap berisi Tetapkan Jadwal, Ubah, dan Kelola Sesi.
+- Hasil koordinasi kini punya empat pilihan (`HasilKoordinasi`, kolom baru `program_mantap.hasil_koordinasi`, migrasi `2026_12_02_000003`; data lama dipetakan bersedia → bersedia, belum bersedia → belum_pasti).
+  - `bersedia` tetap diturunkan dari hasil, jadi alur penjadwalan tidak berubah: hanya "bersedia" yang membawa program ke Menunggu Penjadwalan, hasil lain tetap di Koordinasi untuk ditindaklanjuti Admin Pusat.
+  - Pelapor dan waktu diambil dari entri log koordinasi terakhir.
+- Riwayat Aktivitas memakai `program_mantap_log` yang sudah ada (jenis aktivitas mentor, `AktivitasProgram::aktivitasMentor()`). Jenis baru: tidak berhasil menghubungi, kirim info WhatsApp, telepon, kunjungan, follow-up; "Catatan lain" berganti label menjadi "Aktivitas lainnya".
+  - Ditampilkan kronologis (tanggal aktivitas, lalu urutan catat).
+- **Perubahan aturan:** aktivitas tidak lagi mengubah status program. Sebelumnya "Berhasil menghubungi narahubung" memindahkan Menunggu Koordinasi → Koordinasi; sekarang status hanya berubah lewat Hasil Koordinasi.
+- Form Catat Aktivitas di halaman hanya menawarkan aktivitas komunikasi. Laporan sesi (sesi berlangsung/selesai) dilakukan di Kegiatan Saya; backend `CatatAktivitasProgram` masih menerima jenis sesi demi kompatibilitas.
+- Hak akses tidak berubah: mentor hanya program miliknya (404 untuk lainnya), Admin Pusat membaca semua tanpa tombol tulis, Superadmin sesuai kewenangan penuh.
+
+### Jenis kegiatan disembunyikan (keputusan pemilik produk 2 Des 2026)
+
+- Semua kegiatan berupa pelatihan, jadi field "Jenis kegiatan" dihapus dari form jadwal Pelatihan Awal, sesi tindak lanjut, Tetapkan Jadwal Program, dan Ubah Detail. Ini menyimpang dari PRD 473/487 (PD-19).
+- `KegiatanRules::validate` mengisi `JenisKegiatan::bawaanId()` ("Pelatihan"; bila nonaktif, jenis aktif pertama) saat input kosong. Ubah Detail tidak mengubah jenis yang sudah tersimpan.
+- Kolom `kegiatan.jenis_kegiatan_id`, master Jenis Kegiatan, dan menu masternya tetap ada; data lama tidak diubah. Field bisa dimunculkan lagi bila Pendampingan dipakai.
+
+### Kegiatan Saya — redesign (2 Des 2026)
+
+- Struktur baru halaman mentor:
+  - **Perlu Tindakan:** sesi milik mentor yang tanggalnya lewat tetapi masih terbuka (tombol Perbarui Status), serta program milik mentor yang menunggu hasil koordinasi (tautan ke Program Saya). Saat kosong hanya satu baris teks.
+  - **Agenda Hari Ini & Mendatang:** satu entri per program (sesi dikelompokkan lewat `kegiatan.program_id`; sesi tindak lanjut lama tanpa program dikelompokkan per `sekolah_id`). Entri berisi progres sesi selesai/total (status tiap sesi; total = `jumlah_sesi` program), rentang tanggal, sesi berikutnya (sesi terbuka pertama mulai hari ini), dan daftar seluruh sesi yang dapat dibuka-tutup (metode, lokasi/tautan bila diizinkan, status, Perbarui Status bila policy `report` mengizinkan). Pelatihan Awal tetap entri sendiri, read-only ("status diatur Admin Pusat").
+  - **Riwayat Kegiatan:** daftar ringkas program yang seluruh sesinya selesai dan Pelatihan Awal selesai/dibatalkan (maksimal 10), dengan tautan Detail ke Program Saya atau halaman sekolah.
+- Query, permission (`kegiatan.report` assigned, `program_mantap.coordinate`), dan aksi `ReportKegiatan` tidak berubah.
+- E2E SP-04 disesuaikan dengan heading dan selector baru; belum dijalankan.
+
+### Pelatihan Awal 1 atau 2 hari (keputusan pemilik produk 2 Des 2026)
+
+- Pelatihan Awal kini 2 hari (bisa kembali 1 hari), dipilih per jadwal; hari ke-2 punya tanggal dan jam sendiri. Tetap **satu** kegiatan per sekolah (aturan satu Pelatihan Awal, sertifikat, dan status tidak berubah).
+- Migrasi `2026_12_02_000004`: kolom `kegiatan.tanggal_hari2`, `waktu_mulai_hari2`, `waktu_selesai_hari2` (nullable). Check: semua null, atau tahap awal dengan hari ke-2 setelah hari ke-1 dan jam valid. Data lama tetap 1 hari.
+- Form Tambah Pelatihan Awal dan Jadwal Ulang: pilihan "Lama pelatihan" 1/2 hari (default 2 hari pada form baru). Validasi di `KegiatanRules::hariKedua`. Jadwal Ulang mencatat hari ke-2 di riwayat jadwal.
+- Status otomatis: Sedang Berlangsung sejak mulai hari ke-1 hingga selesai hari ke-2 (termasuk malam di antaranya), lalu Selesai.
+- Kalender menampilkan dua entri (id hari ke-2: `{id}-hari2`). Detail kalender, Kegiatan Saya, halaman Pelatihan Awal mentor, tabel Jadwal, tabel kegiatan sekolah, dan jadwal di Pengelolaan Sertifikat menampilkan kedua hari.
+- Asumsi: hari ke-2 tidak harus berurutan (boleh lewat akhir pekan), cukup setelah hari ke-1. Tanpa input `lama_hari` (pemanggil lama/seeder) jadwal dianggap 1 hari.

@@ -71,6 +71,11 @@ class UserFactory extends Factory
         return $this->state(fn () => ['role' => Role::Mentor, 'cabang_id' => null]);
     }
 
+    public function adminSertifikat(): static
+    {
+        return $this->state(fn () => ['role' => Role::AdminSertifikat, 'cabang_id' => null]);
+    }
+
     public function nonaktif(): static
     {
         return $this->state(fn () => ['aktif' => false]);

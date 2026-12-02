@@ -49,7 +49,7 @@ final class RescheduleKegiatan
                 ->where(fn ($q) => $q->where('aktif', true)->orWhere('id', $kegiatan->metode_id))],
         ])->validate();
 
-        $updated = DB::transaction(function () use ($actor, $kegiatan, $changes, $alasan, $expectedVersion) {
+        $updated = DB::transaction(function () use ($actor, $kegiatan, $changes, $alasan, $expectedVersion, $input) {
             /** @var Kegiatan $locked */
             $locked = Kegiatan::query()->whereKey($kegiatan->getKey())->lockForUpdate()->firstOrFail();
 
@@ -61,6 +61,11 @@ final class RescheduleKegiatan
             if ($locked->tahap === Tahap::Awal && array_key_exists('metode_id', $changes)) {
                 // FR-JDA-03: initial training is always offline at the central campus.
                 unset($changes['metode_id']);
+            }
+
+            // Owner decision 2 Dec 2026: the initial training may be set to 1 or 2 days here too.
+            if ($locked->tahap === Tahap::Awal && (array_key_exists('lama_hari', $input) || array_key_exists('tanggal_hari2', $input))) {
+                $changes += KegiatanRules::hariKedua($input, (string) ($changes['tanggal'] ?? $locked->tanggal->toDateString()));
             }
 
             $before = $this->snapshot($locked);
@@ -101,6 +106,11 @@ final class RescheduleKegiatan
             throw DomainRuleViolation::withMessage('Waktu selesai harus setelah waktu mulai.', 'waktu_selesai');
         }
 
+        // Moving day 1 must not pass a kept day 2.
+        if ($kegiatan->tanggal_hari2 !== null && ! $kegiatan->tanggal_hari2->gt($kegiatan->tanggal)) {
+            throw DomainRuleViolation::withMessage('Tanggal hari ke-2 harus setelah hari ke-1.', 'tanggal_hari2');
+        }
+
         // Follow-up sessions may be scheduled before location and links are known.
         if ($kegiatan->tahap === Tahap::Awal) {
             KegiatanRules::assertMethodFields(MetodeKegiatan::findOrFail($kegiatan->metode_id), $kegiatan->lokasi, $kegiatan->tautan_pertemuan);
@@ -117,6 +127,10 @@ final class RescheduleKegiatan
             'lokasi' => $kegiatan->lokasi,
             'tautan_pertemuan' => $kegiatan->tautan_pertemuan,
             'metode_id' => (int) $kegiatan->metode_id,
-        ];
+        ] + ($kegiatan->tahap === Tahap::Awal ? [
+            'tanggal_hari2' => $kegiatan->tanggal_hari2?->toDateString(),
+            'waktu_mulai_hari2' => $kegiatan->waktu_mulai_hari2 === null ? null : substr((string) $kegiatan->waktu_mulai_hari2, 0, 5),
+            'waktu_selesai_hari2' => $kegiatan->waktu_selesai_hari2 === null ? null : substr((string) $kegiatan->waktu_selesai_hari2, 0, 5),
+        ] : []);
     }
 }

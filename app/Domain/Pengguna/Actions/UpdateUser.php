@@ -40,11 +40,12 @@ final class UpdateUser
         }
 
         $rules = array_intersect_key(AccountRules::profile($target), $input);
-        $data = Validator::make($input, $changesRole ? [...$rules, ...AccountRules::role($target)] : $rules)->validate();
+        $data = Validator::make($input, $changesRole ? [...$rules, ...AccountRules::role($actor, $target)] : $rules)->validate();
 
         return DB::transaction(function () use ($actor, $target, $data, $changesRole) {
             /** @var User $locked */
             $locked = User::query()->whereKey($target->getKey())->lockForUpdate()->firstOrFail();
+            Gate::forUser($actor)->authorize('update', $locked);
             $before = UserSnapshot::of($locked);
 
             $locked->fill(Arr::only($data, ['name', 'email', 'telepon']));

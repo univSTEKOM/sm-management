@@ -34,7 +34,8 @@ class KegiatanRelationManager extends RelationManager
             ->columns([
                 TextColumn::make('tahap')->badge()->formatStateUsing(fn (Tahap $state) => $state->label())->color(fn (Tahap $state) => $state->color()),
                 TextColumn::make('nama_sesi')->label('Sesi'),
-                TextColumn::make('tanggal')->date('d M Y'),
+                TextColumn::make('tanggal')->date('d M Y')
+                    ->description(fn (Kegiatan $record) => $record->tanggal_hari2 === null ? null : 'Hari ke-2: '.$record->tanggal_hari2->translatedFormat('d M Y')),
                 TextColumn::make('metode.nama')->label('Metode'),
                 TextColumn::make('mentorPelaksana.name')->label('Mentor pelaksana')->placeholder('-'),
                 TextColumn::make('status')->badge()->formatStateUsing(fn (StatusKegiatan $state) => $state->label())->color(fn (StatusKegiatan $state) => $state->color()),
@@ -47,6 +48,8 @@ class KegiatanRelationManager extends RelationManager
             ])
             ->headerActions($this->tableHeaderActions())
             ->recordActions([
+                JadwalActions::ubahStatus(),
+                JadwalActions::laporSesi(),
                 Action::make('reschedule')
                     ->label('Jadwal Ulang')
                     ->icon('heroicon-o-calendar')

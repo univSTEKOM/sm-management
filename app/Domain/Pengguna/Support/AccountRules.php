@@ -27,15 +27,17 @@ final class AccountRules
 
     /**
      * cabang_id is required for Admin Cabang and optional (information only) for mentors (PRD 16.4).
+     * The role must be one the actor may hand out (AccountScope::assignableRoles).
      *
      * @return array<string, list<mixed>>
      */
-    public static function role(?User $current = null): array
+    public static function role(User $actor, ?User $current = null): array
     {
         $keepCabang = $current?->cabang_id;
+        $assignable = array_map(fn (Role $role) => $role->value, AccountScope::assignableRoles($actor));
 
         return [
-            'role' => ['required', Rule::enum(Role::class)],
+            'role' => ['required', Rule::enum(Role::class), Rule::in($assignable)],
             'cabang_id' => [
                 'nullable',
                 'integer',

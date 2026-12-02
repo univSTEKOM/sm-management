@@ -15,7 +15,7 @@ use Livewire\Livewire;
 
 beforeEach(function () {
     Cache::flush();
-    Filament::setCurrentPanel('admin');
+    Filament::setCurrentPanel('pusat');
 });
 
 function attempt(string $email, string $password = 'salah'): Testable

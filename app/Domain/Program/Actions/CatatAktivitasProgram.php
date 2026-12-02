@@ -5,7 +5,6 @@ namespace App\Domain\Program\Actions;
 use App\Domain\Jadwal\Models\Kegiatan;
 use App\Domain\Laporan\Actions\ReportKegiatan;
 use App\Domain\Program\Enums\AktivitasProgram;
-use App\Domain\Program\Enums\StatusProgram;
 use App\Domain\Program\Models\ProgramMantap;
 use App\Domain\Program\Support\ProgramProgress;
 use App\Domain\Shared\Enums\StatusKegiatan;
@@ -65,12 +64,9 @@ final class CatatAktivitasProgram
         return DB::transaction(function () use ($actor, $program, $data, $aktivitas) {
             /** @var ProgramMantap $locked */
             $locked = ProgramMantap::query()->whereKey($program->getKey())->lockForUpdate()->firstOrFail();
+            // Owner decision 2 Dec 2026: an activity is a track record only; it never changes the
+            // programme status (the coordination result does).
             $sebelum = $locked->status;
-
-            if ($aktivitas === AktivitasProgram::MenghubungiNarahubung && $sebelum === StatusProgram::MenungguKoordinasi) {
-                $locked->status = StatusProgram::Koordinasi;
-                $locked->save();
-            }
 
             ProgramProgress::catat($locked, $actor, $aktivitas, $sebelum, $data['catatan'], $data['tanggal_aktivitas']);
 

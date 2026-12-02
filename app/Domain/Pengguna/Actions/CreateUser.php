@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 
 /**
- * Creates an account (FR-USR-01, Superadmin only). The initial password must be
+ * Creates an account (FR-USR-01): Superadmin any role, Admin Pusat only Admin Cabang. The initial password must be
  * changed at first login (PRD 13.11 recommendation, TD-09 assumption).
  */
 final class CreateUser
@@ -30,7 +30,7 @@ final class CreateUser
 
         $data = Validator::make($input, [
             ...AccountRules::profile(),
-            ...AccountRules::role(),
+            ...AccountRules::role($actor),
             'password' => AccountRules::password(),
         ])->validate();
 

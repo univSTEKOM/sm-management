@@ -29,9 +29,9 @@ beforeEach(function () {
     $this->smaA = Fixtures::sekolah($this->cabangA, null, ['nama' => 'SMKN Beta Dua', 'jenjang' => Jenjang::SMK]);
     $this->sdB = Fixtures::sekolah($this->cabangB, null, ['nama' => 'SMAN Gamma Tiga', 'jenjang' => Jenjang::SMA]);
 
-    $this->tampil = function (User $user, string $panel = 'admin') {
+    $this->tampil = function (User $user, ?string $panel = null) {
         $this->actingAs($user);
-        Filament::setCurrentPanel($panel);
+        Filament::setCurrentPanel($panel ?? $user->role->panelId());
     };
 });
 
@@ -44,8 +44,8 @@ test('sections are ordered: statistics, programme stages, klasemen, then the sch
         ->and(Livewire::test(DashboardSekolahMitra::class)->instance()->getTitle())->toBe('Dashboard Sekolah Mitra');
 });
 
-test('both panels use the dashboard page', function () {
-    foreach (['admin', 'mentor'] as $panel) {
+test('every panel uses the dashboard page', function () {
+    foreach (['superadmin', 'pusat', 'cabang', 'mentor'] as $panel) {
         expect(Filament::getPanel($panel)->getPages())->toContain(DashboardSekolahMitra::class);
     }
 });

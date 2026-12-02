@@ -218,9 +218,16 @@ describe('contact proposals (BR-SCH-11, AC-SCH-21/22/23)', function () {
         $usulan = app(ProposeNarahubungChange::class)->handle($this->mentor, $this->sekolah, ['nama' => 'X', 'nomor_wa' => '08123456']);
 
         expect(fn () => app(DecideNarahubungProposal::class)->handle($this->acB, $usulan, true))->toThrow(AuthorizationException::class)
-            ->and(fn () => app(DecideNarahubungProposal::class)->handle($this->mentor, $usulan, true))->toThrow(AuthorizationException::class)
-            ->and(fn () => app(DecideNarahubungProposal::class)->handle($this->sa, $usulan, true))->toThrow(AuthorizationException::class);
+            ->and(fn () => app(DecideNarahubungProposal::class)->handle($this->mentor, $usulan, true))->toThrow(AuthorizationException::class);
         expect($usulan->fresh()->status)->toBe(NarahubungUsulan::DIAJUKAN);
+    });
+
+    test('owner decision 30 Nov 2026: superadmin may decide a proposal (full access)', function () {
+        $usulan = app(ProposeNarahubungChange::class)->handle($this->mentor, $this->sekolah, ['nama' => 'X', 'nomor_wa' => '08123456']);
+
+        app(DecideNarahubungProposal::class)->handle($this->sa, $usulan, true);
+
+        expect($usulan->fresh()->status)->not->toBe(NarahubungUsulan::DIAJUKAN);
     });
 });
 

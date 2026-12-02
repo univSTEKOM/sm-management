@@ -5,6 +5,7 @@
  * scoping), school-page actions per role, and the mentor panel action for follow-up sessions.
  */
 
+use App\Domain\Laporan\Models\LaporanRevisi;
 use App\Domain\Master\Models\AppSetting;
 use App\Domain\Master\Models\Cabang;
 use App\Domain\Master\Models\JenisKegiatan;
@@ -47,9 +48,9 @@ beforeEach(function () {
     $this->awalB = Fixtures::kegiatan($this->sekolahB, $this->mentorLain, ['tahap' => Tahap::Awal, 'urutan' => 1, 'nama_sesi' => 'Pelatihan Awal']);
     $this->tlB = Fixtures::kegiatan($this->sekolahB, $this->mentorLain, ['tahap' => Tahap::TindakLanjut, 'urutan' => 1, 'nama_sesi' => 'Sesi 1']);
 
-    $this->panel = function (User $user, string $panel = 'admin') {
+    $this->panel = function (User $user, ?string $panel = null) {
         test()->actingAs($user);
-        Filament::setCurrentPanel($panel);
+        Filament::setCurrentPanel($panel ?? $user->role->panelId());
     };
     $this->rmArgs = fn () => ['ownerRecord' => $this->sekolahA, 'pageClass' => ViewSekolah::class];
 });
@@ -77,14 +78,49 @@ describe('cross-school schedule list', function () {
             ->assertCanSeeTableRecords([$this->awalA])->assertCanNotSeeTableRecords([$this->awalB]);
     });
 
-    test('the list is read-only for every role: no create page and no row or bulk actions', function () {
+    test('the list has no create, reschedule or delete for any role', function () {
         foreach ([$this->sa, $this->ap, $this->acA] as $user) {
             ($this->panel)($user);
 
-            $this->actingAs($user)->get('/admin/jadwal')->assertOk();
-            $this->actingAs($user)->get('/admin/jadwal/create')->assertNotFound();
+            $this->actingAs($user)->get("/{$user->role->panelId()}/jadwal")->assertOk();
+            $this->actingAs($user)->get("/{$user->role->panelId()}/jadwal/create")->assertNotFound();
             Livewire::test(ListJadwals::class)->assertTableActionDoesNotExist('reschedule')->assertTableBulkActionDoesNotExist('delete');
         }
+    });
+
+    test('BR-ACT-04 Admin Pusat and Superadmin correct an initial training from the list, Admin Cabang does not', function () {
+        $this->awalB->update(['tanggal' => now()->subDay()->toDateString()]);
+        ($this->panel)($this->ap);
+
+        Livewire::test(ListJadwals::class)->set('activeTab', 'awal')
+            ->callTableAction('ubahStatus', $this->awalB, data: ['status' => 'dibatalkan', 'catatan' => 'Sekolah mundur', 'version' => $this->awalB->version])
+            ->assertHasNoTableActionErrors();
+
+        expect($this->awalB->fresh()->status)->toBe(StatusKegiatan::Dibatalkan);
+
+        ($this->panel)($this->sa);
+        Livewire::test(ListJadwals::class)->set('activeTab', 'awal')->assertTableActionVisible('ubahStatus', $this->awalA);
+
+        ($this->panel)($this->acA);
+        Livewire::test(ListJadwals::class)->set('activeTab', 'awal')->assertTableActionHidden('ubahStatus', $this->awalA);
+    });
+
+    test('owner decision 30 Nov 2026: superadmin reports a follow-up session from the list; other admins cannot', function () {
+        $sesi = Fixtures::kegiatan($this->sekolahA, $this->mentor, ['tahap' => Tahap::TindakLanjut, 'tanggal' => now()->subDay()->toDateString()]);
+
+        foreach ([$this->ap, $this->acA] as $user) {
+            ($this->panel)($user);
+            Livewire::test(ListJadwals::class)->set('activeTab', 'tindak_lanjut')->assertTableActionHidden('laporSesi', $sesi);
+        }
+
+        ($this->panel)($this->sa);
+        Livewire::test(ListJadwals::class)->set('activeTab', 'tindak_lanjut')
+            ->assertTableActionVisible('laporSesi', $sesi)
+            ->callTableAction('laporSesi', $sesi, data: ['status' => StatusKegiatan::Selesai->value, 'catatan' => 'Dilaporkan Superadmin', 'version' => $sesi->version])
+            ->assertHasNoTableActionErrors();
+
+        expect($sesi->fresh()->status)->toBe(StatusKegiatan::Selesai)
+            ->and(LaporanRevisi::where('kegiatan_id', $sesi->id)->sole()->ditulis_oleh)->toBe($this->sa->id);
     });
 
     test('filters narrow by status, mentor and date range', function () {
@@ -106,7 +142,9 @@ describe('cross-school schedule list', function () {
     });
 
     test('a mentor cannot open the admin schedule page', function () {
-        $this->actingAs($this->mentor)->get('/admin/jadwal')->assertForbidden();
+        foreach (['superadmin', 'pusat', 'cabang'] as $panel) {
+            $this->actingAs($this->mentor)->get("/{$panel}/jadwal")->assertForbidden();
+        }
     });
 
     test('the list does not issue a query per row', function () {
@@ -162,7 +200,7 @@ describe('school page actions', function () {
         ($this->panel)($this->acB);
 
         // The branch B admin cannot even reach school A (404 from the scoped query).
-        $this->actingAs($this->acB)->get("/admin/sekolah/{$this->sekolahA->id}")->assertNotFound();
+        $this->actingAs($this->acB)->get("/cabang/sekolah/{$this->sekolahA->id}")->assertNotFound();
     });
 
     test('AC-JTL-02 the Sekolah Mantap tab creates programme data only; no session is scheduled yet', function () {

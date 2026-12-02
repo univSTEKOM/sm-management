@@ -313,7 +313,7 @@ describe('follow-up sessions (FR-JTL, BR-TL)', function () {
         }
     });
 
-    test('BR-TL-10 / AC-JTL-13 once the last session is set only Admin Pusat adds sessions', function () {
+    test('BR-TL-10 / AC-JTL-13 once the last session is set only Admin Pusat (and Superadmin, full access) adds sessions', function () {
         $sekolah = ($this->mitra)();
         $sesi = app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)());
         $sesi->forceFill(['is_sesi_terakhir' => true])->save();
@@ -321,7 +321,8 @@ describe('follow-up sessions (FR-JTL, BR-TL)', function () {
         expect(fn () => app(CreateSesiTindakLanjut::class)->handle($this->mentor, $sekolah, ($this->tlInput)()))->toThrow(AuthorizationException::class);
         expect(fn () => app(CreateSesiTindakLanjut::class)->handle($this->acA, $sekolah, ($this->tlInput)()))->toThrow(AuthorizationException::class);
 
-        expect(app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)())->urutan)->toBe(2);
+        expect(app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)())->urutan)->toBe(2)
+            ->and(app(CreateSesiTindakLanjut::class)->handle($this->sa, $sekolah, ($this->tlInput)())->urutan)->toBe(3);
     });
 
     test('BR-TL-12 a cancelled last session no longer blocks new sessions', function () {

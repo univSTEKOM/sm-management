@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
  * candidate school and is not counted), the other three categories 0.
  */
 
-async function login(page: Page, panel: 'admin' | 'mentor', email: string): Promise<void> {
+async function login(page: Page, panel: 'superadmin' | 'pusat' | 'cabang' | 'mentor', email: string): Promise<void> {
     await page.goto(`/${panel}/login`);
     await page.getByRole('textbox', { name: 'Alamat email' }).fill(email);
     await page.getByRole('textbox', { name: 'Kata sandi' }).fill('password');
@@ -62,8 +62,8 @@ test.describe('desktop', () => {
         page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
         page.on('pageerror', (e) => errors.push(String(e)));
 
-        await login(page, 'admin', 'pusat@demo.test');
-        await page.goto('/admin');
+        await login(page, 'pusat', 'pusat@demo.test');
+        await page.goto('/pusat');
         await expect(page.getByText('Klasemen Kategori Pelatihan')).toBeVisible({ timeout: 60_000 });
         await expect(page.getByText('Satu sekolah dapat terhitung di lebih dari satu kategori.')).toBeVisible();
 
@@ -90,8 +90,8 @@ test.describe('desktop', () => {
     test('Admin Cabang and mentor see the same province-wide ranking, not their own branch', async ({ page }) => {
         test.setTimeout(240_000);
 
-        await login(page, 'admin', 'cabang.solo@demo.test');
-        await page.goto('/admin');
+        await login(page, 'cabang', 'cabang.solo@demo.test');
+        await page.goto('/cabang');
         expect((await chart(page)).data).toEqual(EXPECTED);
 
         const mentor = await page.context().browser()!.newContext();

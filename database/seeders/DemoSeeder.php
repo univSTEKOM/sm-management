@@ -44,6 +44,7 @@ class DemoSeeder extends Seeder
         $this->user('cabang.solo@demo.test', 'Admin Cabang Surakarta', Role::AdminCabang, $solo);
         $mentor = $this->user('mentor@demo.test', 'Mentor Demo', Role::Mentor);
         $mentorLain = $this->user('mentor2@demo.test', 'Mentor Lain', Role::Mentor);
+        $this->user('sertifikat@demo.test', 'Admin Sertifikat Demo', Role::AdminSertifikat);
 
         $online = MetodeKegiatan::where('nama', 'Online')->firstOrFail();
         $offline = MetodeKegiatan::where('nama', 'Offline')->firstOrFail();

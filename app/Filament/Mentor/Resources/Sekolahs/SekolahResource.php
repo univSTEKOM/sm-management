@@ -22,9 +22,10 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Read-only school list for mentors. Default view is "Sekolah Saya" (assigned schools);
- * when A-01 lets mentors see every school the filter can be cleared, but report notes and
- * certificate links stay limited to assigned schools (see SekolahInfolist).
+ * Read-only school list for mentors. Mentors read every school (owner decision 30 Nov 2026);
+ * the default view is "Sekolah Saya" (assigned schools) and the filter can be cleared. Report
+ * notes and certificate links stay limited to assigned schools (see SekolahInfolist), and every
+ * write (proposal, report) is authorized against the assignment.
  */
 class SekolahResource extends Resource
 {
@@ -48,7 +49,8 @@ class SekolahResource extends Resource
     {
         $user = auth()->user();
 
-        return $user !== null && $user->aktif && $user->role === Role::Mentor;
+        // Superadmin (full access) may open the mentor panel's read pages; data and actions follow the policies.
+        return $user !== null && $user->aktif && in_array($user->role, [Role::Mentor, Role::Superadmin], true);
     }
 
     public static function getEloquentQuery(): Builder

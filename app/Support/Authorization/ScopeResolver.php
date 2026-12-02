@@ -32,7 +32,7 @@ final class ScopeResolver
         }
 
         match (AccessConfig::scope($ability, $user->role)) {
-            AccessConfig::ALL, AccessConfig::COORDINATION => null,
+            AccessConfig::ALL => null,
             AccessConfig::CABANG => $query->where($query->qualifyColumn('cabang_id'), $user->cabang_id),
             AccessConfig::RESPONSIBLE => $query->whereHas('penugasanAktif', fn (Builder $q) => $q->where('mentor_id', $user->id)),
             AccessConfig::ASSIGNED => $query->where(fn (Builder $q) => $q
@@ -53,7 +53,7 @@ final class ScopeResolver
         }
 
         match (AccessConfig::scope($ability, $user->role)) {
-            AccessConfig::ALL, AccessConfig::COORDINATION => null,
+            AccessConfig::ALL => null,
             AccessConfig::CABANG => $query->whereHas('sekolah', fn (Builder $q) => $q->where('cabang_id', $user->cabang_id)),
             AccessConfig::RESPONSIBLE => $query->whereHas('sekolah.penugasanAktif', fn (Builder $q) => $q->where('mentor_id', $user->id)),
             AccessConfig::ASSIGNED => $query->where(fn (Builder $q) => $q
@@ -81,6 +81,22 @@ final class ScopeResolver
         };
     }
 
+    /** Certificate records follow the scope of their school (only `all` is used today). */
+    public static function applyToSertifikatQuery(Builder $query, User $user, string $ability): void
+    {
+        if (! $user->aktif) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        match (AccessConfig::scope($ability, $user->role)) {
+            AccessConfig::ALL => null,
+            AccessConfig::CABANG => $query->whereHas('sekolah', fn (Builder $q) => $q->where('cabang_id', $user->cabang_id)),
+            default => $query->whereRaw('1 = 0'),
+        };
+    }
+
     public static function allowsProgram(User $user, string $ability, ProgramMantap $program): bool
     {
         if (! $user->aktif) {
@@ -104,7 +120,7 @@ final class ScopeResolver
         $sekolah ??= $kegiatan?->sekolah;
 
         return match (AccessConfig::scope($ability, $user->role)) {
-            AccessConfig::ALL, AccessConfig::COORDINATION => true,
+            AccessConfig::ALL => true,
             AccessConfig::CABANG => $user->role === Role::AdminCabang
                 && $sekolah !== null
                 && (int) $sekolah->cabang_id === (int) $user->cabang_id,

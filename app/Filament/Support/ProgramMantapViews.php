@@ -49,43 +49,66 @@ final class ProgramMantapViews
             ]);
     }
 
+    public static function judul(ProgramMantap $program): string
+    {
+        return $program->sekolah->nama;
+    }
+
+    public static function subjudul(ProgramMantap $program): string
+    {
+        return "{$program->kategori->nama} · {$program->status->label()}";
+    }
+
+    /**
+     * Programme detail (owner decision 2 Dec 2026): information, school contact, then "Laporan dan
+     * Aktivitas" with the coordination result (the conclusion) and the activity history (the track
+     * record) as two separate parts. Each action sits in its own section; the page supplies them
+     * through ProgramMantapDetailActions.
+     */
     public static function infolist(Schema $schema): Schema
     {
+        $aksi = fn (string $key, array $names) => ViewEntry::make($key)->hiddenLabel()->columnSpanFull()
+            ->view('filament.program.aksi', ['aksi' => $names]);
+
         return $schema->components([
-            Section::make('Data program')->columns(3)->columnSpanFull()->schema([
+            Section::make('Informasi Program')->columns(['default' => 1, 'sm' => 2, 'lg' => 3])->columnSpanFull()->schema([
                 TextEntry::make('sekolah.nama')->label('Sekolah'),
                 TextEntry::make('kategori.nama')->label('Kelas pelatihan'),
+                TextEntry::make('mentor.name')->label('Mentor yang ditugaskan'),
                 TextEntry::make('status')->badge()
                     ->formatStateUsing(fn (StatusProgram $state) => $state->label())
                     ->color(fn (StatusProgram $state) => $state->color()),
-                TextEntry::make('mentor.name')->label('Mentor yang ditugaskan'),
-                TextEntry::make('kontak_nama')->label('Narahubung')->placeholder('-')
+                TextEntry::make('progres')->label('Progres')->placeholder('Belum dijadwalkan')
+                    ->state(fn (ProgramMantap $record) => $record->progres()),
+            ]),
+            Section::make('Narahubung Sekolah')->columns(['default' => 1, 'sm' => 2])->columnSpanFull()->schema([
+                TextEntry::make('kontak_nama')->label('Nama')->placeholder('-')
                     ->state(fn (ProgramMantap $record) => $record->kontakNama()),
                 TextEntry::make('kontak_wa')->label('WhatsApp')->placeholder('-')
                     ->state(fn (ProgramMantap $record) => $record->kontakWa())
                     ->url(fn (ProgramMantap $record) => $record->kontakWa() === null ? null : Narahubung::waLink($record->kontakWa()), shouldOpenInNewTab: true),
-                TextEntry::make('progres')->label('Progres')->placeholder('Belum dijadwalkan')
-                    ->state(fn (ProgramMantap $record) => $record->progres()),
+                $aksi('aksi_narahubung', ['perbaruiNarahubung']),
             ]),
-            Section::make('Hasil koordinasi mentor')->columns(3)->columnSpanFull()->schema([
-                TextEntry::make('bersedia')->label('Kesediaan')->placeholder('Belum dilaporkan')
-                    ->state(fn (ProgramMantap $record) => match ($record->bersedia) {
-                        true => 'Bersedia',
-                        false => 'Belum bersedia',
-                        null => null,
-                    }),
-                TextEntry::make('jadwal_diinginkan')->label('Pilihan hari dan tanggal')->placeholder('-'),
-                TextEntry::make('waktu_diinginkan')->label('Waktu pelaksanaan')->placeholder('-'),
-                TextEntry::make('jumlah_sesi_diusulkan')->label('Jumlah sesi diusulkan')->placeholder('-'),
-                TextEntry::make('kebutuhan_teknis')->label('Kebutuhan teknis')->placeholder('-'),
-                TextEntry::make('dikoordinasikan_at')->label('Dilaporkan pada')->dateTime('d M Y H:i')->placeholder('-'),
-            ]),
+            Section::make('Laporan dan Aktivitas')->columnSpanFull()
+                ->description('Hasil Koordinasi adalah kesimpulan koordinasi dengan sekolah. Riwayat Aktivitas adalah rekam jejak komunikasi dan pekerjaan mentor.')
+                ->columns(['default' => 1, 'lg' => 2])
+                ->schema([
+                    Section::make('Hasil Koordinasi')->compact()->schema([
+                        ViewEntry::make('hasil_koordinasi_view')->hiddenLabel()->view('filament.program.hasil-koordinasi'),
+                        $aksi('aksi_koordinasi', ['laporKoordinasi']),
+                    ]),
+                    Section::make('Riwayat Aktivitas')->compact()->schema([
+                        $aksi('aksi_aktivitas', ['catatAktivitas']),
+                        ViewEntry::make('aktivitas_view')->hiddenLabel()->view('filament.program.aktivitas'),
+                    ]),
+                ]),
             Section::make('Sesi resmi')->columnSpanFull()->schema([
                 ViewEntry::make('sesi')->hiddenLabel()->view('filament.program.sesi'),
             ]),
-            Section::make('Riwayat progres')->columnSpanFull()->schema([
-                ViewEntry::make('riwayat')->hiddenLabel()->view('filament.program.riwayat'),
-            ]),
+            Section::make('Riwayat program')->description('Semua perubahan program dan sesi, termasuk yang dicatat sistem.')
+                ->columnSpanFull()->collapsible()->collapsed()->schema([
+                    ViewEntry::make('riwayat')->hiddenLabel()->view('filament.program.riwayat'),
+                ]),
         ]);
     }
 }

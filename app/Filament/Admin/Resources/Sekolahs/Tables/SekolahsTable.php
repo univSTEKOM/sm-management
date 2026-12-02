@@ -5,12 +5,14 @@ namespace App\Filament\Admin\Resources\Sekolahs\Tables;
 use App\Domain\Master\Models\KabupatenKota;
 use App\Domain\Master\Models\KategoriPelatihan;
 use App\Domain\Sekolah\Models\Sekolah;
+use App\Domain\Sertifikat\Enums\StatusProsesSertifikat;
 use App\Domain\Shared\Enums\Jenjang;
 use App\Domain\Shared\Enums\PosisiTahap;
 use App\Domain\Shared\Enums\Role;
 use App\Domain\Shared\Enums\StatusPelatihan;
 use App\Domain\Shared\Enums\StatusSertifikat;
 use App\Domain\Shared\Enums\Tahap;
+use App\Filament\Admin\Resources\Sekolahs\SekolahResource;
 use App\Filament\Support\ScopedOptions;
 use App\Models\User;
 use Filament\Actions\EditAction;
@@ -117,8 +119,13 @@ class SekolahsTable
                         [$tahap, $status] = explode(':', (string) $data['value'], 2);
                         $tahap = $tahap === 'awal' ? Tahap::Awal : Tahap::TindakLanjut;
 
-                        return $query->whereHas('sertifikat', fn (Builder $q) => $q->where('tahap', $tahap->value)
-                            ->when($status === StatusSertifikat::Tersedia->value, fn (Builder $q) => $q->whereNotNull('link'), fn (Builder $q) => $q->whereNull('link')));
+                        $tersedia = StatusProsesSertifikat::Tersedia->value;
+
+                        // Tersedia: every record of the stage is available; otherwise at least one is pending.
+                        return $status === StatusSertifikat::Tersedia->value
+                            ? $query->whereHas('sertifikat', fn (Builder $q) => $q->where('tahap', $tahap->value))
+                                ->whereDoesntHave('sertifikat', fn (Builder $q) => $q->where('tahap', $tahap->value)->where('status_proses', '<>', $tersedia))
+                            : $query->whereHas('sertifikat', fn (Builder $q) => $q->where('tahap', $tahap->value)->where('status_proses', '<>', $tersedia));
                     }),
                 TernaryFilter::make('arsip')
                     ->label('Arsip')
@@ -135,7 +142,7 @@ class SekolahsTable
                 ViewAction::make()->label('Detail'),
                 EditAction::make(),
             ])
-            ->recordUrl(fn (Sekolah $record) => route('filament.admin.resources.sekolah.view', $record))
+            ->recordUrl(fn (Sekolah $record) => SekolahResource::getUrl('view', ['record' => $record]))
             ->toolbarActions([]);
     }
 }

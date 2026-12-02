@@ -7,6 +7,7 @@ use App\Domain\Laporan\Events\StatusKegiatanDiperbarui;
 use App\Domain\Laporan\Models\LaporanRevisi;
 use App\Domain\Program\Support\ProgramProgress;
 use App\Domain\Sekolah\Models\Sekolah;
+use App\Domain\Sertifikat\Enums\StatusProsesSertifikat;
 use App\Domain\Sertifikat\Models\Sertifikat;
 use App\Domain\Shared\Enums\StatusKegiatan;
 use App\Domain\Shared\Enums\Tahap;
@@ -111,7 +112,7 @@ final class ReportKegiatan
             $sertifikatTersedia = Sertifikat::query()
                 ->where('sekolah_id', $sekolah->id)
                 ->where('tahap', Tahap::Awal->value)
-                ->whereNotNull('link')
+                ->where('status_proses', StatusProsesSertifikat::Tersedia->value)
                 ->exists();
 
             // E8: reverting is allowed only before any follow-up session exists.

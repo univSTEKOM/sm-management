@@ -8,6 +8,7 @@
 use App\Domain\Audit\Models\AuditLog;
 use App\Domain\Jadwal\Actions\RescheduleKegiatan;
 use App\Domain\Jadwal\Events\JadwalDiubah;
+use App\Domain\Laporan\Actions\AdminChangeStatus;
 use App\Domain\Laporan\Actions\ReportKegiatan;
 use App\Domain\Laporan\Events\StatusKegiatanDiperbarui;
 use App\Domain\Laporan\Models\LaporanRevisi;
@@ -129,7 +130,7 @@ test('finishing the initial training makes the school a partner and opens its ce
     Event::fake([StatusKegiatanDiperbarui::class]);
     $awal = Fixtures::kegiatan($this->sekolah, $this->mentor, ['tahap' => Tahap::Awal, 'tanggal' => today()->subDay()]);
 
-    app(ReportKegiatan::class)->handle($this->mentor, $awal, StatusKegiatan::Selesai, 'Pelatihan selesai');
+    app(AdminChangeStatus::class)->handle($this->ap, $awal, StatusKegiatan::Selesai, 'Pelatihan selesai');
 
     $sekolah = $this->sekolah->fresh();
     expect($sekolah->posisi_tahap)->toBe(PosisiTahap::MitraTl)
@@ -141,8 +142,30 @@ test('finishing the initial training makes the school a partner and opens its ce
 
 test('reverting a finished initial training is refused once follow-up sessions exist (E8)', function () {
     $awal = Fixtures::kegiatan($this->sekolah, $this->mentor, ['tahap' => Tahap::Awal, 'tanggal' => today()->subDay()]);
-    app(ReportKegiatan::class)->handle($this->mentor, $awal, StatusKegiatan::Selesai, 'Selesai');
+    app(AdminChangeStatus::class)->handle($this->ap, $awal, StatusKegiatan::Selesai);
 
-    expect(fn () => app(ReportKegiatan::class)->handle($this->mentor, $awal->fresh(), StatusKegiatan::Dibatalkan, 'Salah input'))
+    expect(fn () => app(AdminChangeStatus::class)->handle($this->ap, $awal->fresh(), StatusKegiatan::Dibatalkan, 'Salah input'))
         ->toThrow(ValidationException::class);
+});
+
+test('BR-ACT-04 initial training status is set by Admin Pusat (and Superadmin), never by a mentor', function () {
+    $awal = Fixtures::kegiatan($this->sekolah, $this->mentor, ['tahap' => Tahap::Awal, 'tanggal' => today()->subDay()]);
+    $sa = User::factory()->superadmin()->create();
+
+    expect(fn () => app(ReportKegiatan::class)->handle($this->mentor, $awal, StatusKegiatan::Selesai, 'x'))->toThrow(AuthorizationException::class);
+    expect(fn () => app(AdminChangeStatus::class)->handle($this->ap, $awal, StatusKegiatan::Dibatalkan, ' '))->toThrow(ValidationException::class);
+    expect(fn () => app(AdminChangeStatus::class)->handle($this->ap, $this->kegiatan, StatusKegiatan::Dibatalkan, 'x'))->toThrow(ValidationException::class);
+
+    app(AdminChangeStatus::class)->handle($this->ap, $awal, StatusKegiatan::Selesai);
+
+    $revisi = LaporanRevisi::where('kegiatan_id', $awal->id)->sole();
+    expect($revisi->peran_penulis)->toBe('admin_pusat')
+        ->and($revisi->catatan)->toBe(AdminChangeStatus::CATATAN_SELESAI)
+        ->and($awal->fresh()->status)->toBe(StatusKegiatan::Selesai);
+
+    // Owner decision 30 Nov 2026: Superadmin has full access; the revision keeps the admin path
+    // (peran_penulis = admin_pusat) and the real author in ditulis_oleh.
+    app(AdminChangeStatus::class)->handle($sa, $awal->fresh(), StatusKegiatan::Dibatalkan, 'Sekolah mundur');
+    expect(LaporanRevisi::where('kegiatan_id', $awal->id)->latest('id')->first()->ditulis_oleh)->toBe($sa->id)
+        ->and($awal->fresh()->status)->toBe(StatusKegiatan::Dibatalkan);
 });

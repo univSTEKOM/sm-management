@@ -50,15 +50,22 @@ final class ProgressRecalculator
         $sekolah->saveQuietly();
 
         if ($awalSelesai !== null) {
-            Sertifikat::firstOrCreate(
+            $awal = Sertifikat::firstOrCreate(
                 ['sekolah_id' => $sekolah->id, 'tahap' => Tahap::Awal->value],
                 ['kegiatan_acuan_id' => $awalSelesai->id],
             );
+
+            // The record follows the schedule that is finished now (e.g. a new initial training
+            // finished after the earlier one was reverted or cancelled).
+            if ((int) $awal->kegiatan_acuan_id !== (int) $awalSelesai->id) {
+                $awal->update(['kegiatan_acuan_id' => $awalSelesai->id]);
+            }
         }
 
         if ($rangkaianSelesai) {
+            // The series record has no programme; programme records are made by SertifikatRegistry.
             $sertifikat = Sertifikat::firstOrCreate(
-                ['sekolah_id' => $sekolah->id, 'tahap' => Tahap::TindakLanjut->value],
+                ['sekolah_id' => $sekolah->id, 'tahap' => Tahap::TindakLanjut->value, 'program_id' => null],
                 ['kegiatan_acuan_id' => $sesiTerakhir->id],
             );
 
