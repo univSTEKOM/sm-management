@@ -8,7 +8,9 @@
 use App\Domain\Audit\Models\AuditLog;
 use App\Domain\Laporan\Actions\ReportKegiatan;
 use App\Domain\Laporan\Models\LaporanRevisi;
+use App\Domain\Master\Actions\DeleteMasterData;
 use App\Domain\Master\Models\Cabang;
+use App\Domain\Master\Models\KategoriPelatihan;
 use App\Domain\Pengguna\Actions\ActivateUser;
 use App\Domain\Pengguna\Actions\ChangeOwnPassword;
 use App\Domain\Pengguna\Actions\CreateUser;
@@ -319,4 +321,56 @@ describe('owner decision 30 Nov 2026: admin pusat manages admin cabang accounts 
 
         expect($target->fresh()->aktif)->toBeTrue()->and($target->fresh()->name)->not->toBe('Diubah');
     })->with(['superadmin', 'admin_pusat', 'mentor']);
+});
+
+/*
+ * Owner decision 2 Dec 2026: one mentor account teaches one training class
+ * (e.g. hukum@... teaches Pengacara Bisnis).
+ */
+describe('the class taught by a mentor', function () {
+    beforeEach(function () {
+        $this->hukum = KategoriPelatihan::create(['nama' => 'Pengacara Bisnis']);
+        $this->akuntan = KategoriPelatihan::create(['nama' => 'Akuntan Bisnis']);
+    });
+
+    test('a mentor is created with its class, recorded in the audit', function () {
+        $mentor = app(CreateUser::class)->handle($this->sa, [
+            'name' => 'Mentor Hukum', 'email' => 'hukum@example.com', 'role' => Role::Mentor->value,
+            'password' => 'rahasia123', 'kategori_id' => $this->hukum->id,
+        ]);
+
+        expect($mentor->kelasPelatihan->nama)->toBe('Pengacara Bisnis')
+            ->and(AuditLog::where('aksi', 'user.create')->latest('id')->first()->sesudah['kategori_id'])->toBe($this->hukum->id);
+    });
+
+    test('one class at a time: it can be changed or cleared, and only mentors hold one', function () {
+        $mentor = User::factory()->mentor()->create();
+        app(UpdateUser::class)->handle($this->sa, $mentor, ['kategori_id' => $this->hukum->id]);
+        app(UpdateUser::class)->handle($this->sa, $mentor->fresh(), ['kategori_id' => $this->akuntan->id]);
+        expect($mentor->fresh()->kategori_id)->toBe($this->akuntan->id);
+
+        // A list is not accepted: one account, one class.
+        expect(fn () => app(UpdateUser::class)->handle($this->sa, $mentor->fresh(), ['kategori_id' => [$this->hukum->id, $this->akuntan->id]]))
+            ->toThrow(ValidationException::class);
+
+        app(UpdateUser::class)->handle($this->sa, $mentor->fresh(), ['role' => Role::AdminPusat->value]);
+        expect($mentor->fresh()->kategori_id)->toBeNull();
+
+        $ap = app(CreateUser::class)->handle($this->sa, [
+            'name' => 'Admin', 'email' => 'admin-x@example.com', 'role' => Role::AdminPusat->value,
+            'password' => 'rahasia123', 'kategori_id' => $this->hukum->id,
+        ]);
+        expect($ap->kategori_id)->toBeNull();
+    });
+
+    test('an inactive class cannot be newly given; a class in use cannot be deleted', function () {
+        $lama = KategoriPelatihan::create(['nama' => 'Kelas Lama', 'aktif' => false]);
+        $mentor = User::factory()->mentor()->create();
+
+        expect(fn () => app(UpdateUser::class)->handle($this->sa, $mentor, ['kategori_id' => $lama->id]))
+            ->toThrow(ValidationException::class);
+
+        $mentor->forceFill(['kategori_id' => $this->hukum->id])->save();
+        expect(fn () => app(DeleteMasterData::class)->handle($this->sa, $this->hukum))->toThrow(ValidationException::class);
+    });
 });

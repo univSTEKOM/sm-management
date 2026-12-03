@@ -9,7 +9,6 @@ use App\Domain\Program\Models\ProgramMantap;
 use App\Domain\Program\Support\ProgramProgress;
 use App\Domain\Program\Support\ProgramRules;
 use App\Domain\Sekolah\Models\Sekolah;
-use App\Domain\Shared\Enums\PosisiTahap;
 use App\Domain\Shared\Enums\StatusKegiatan;
 use App\Domain\Shared\Enums\Tahap;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
@@ -49,10 +48,8 @@ final class BuatProgramMantap
                 throw DomainRuleViolation::withMessage('Program Sekolah Mantap hanya dapat dibuat setelah pelatihan awal selesai.', 'sekolah_id');
             }
 
-            if ($locked->posisi_tahap === PosisiTahap::SelesaiProgram) {
-                throw DomainRuleViolation::withMessage('Rangkaian tindak lanjut sekolah ini sudah selesai. Buka kembali sebelum menambah program.', 'sekolah_id');
-            }
-
+            // A school may take several classes (owner clarification 2 Dec 2026): a finished former
+            // series or another class does not block a new class. Only the same class may not run twice.
             ProgramRules::pastikanKelasBelumBerjalan($locked->id, (int) $data['kategori_id']);
 
             $program = ProgramMantap::create($kontak + [
@@ -74,5 +71,39 @@ final class BuatProgramMantap
         DB::afterCommit(fn () => ProgramMantapDitugaskan::dispatch($program->id, $actor->id));
 
         return $program;
+    }
+
+    /**
+     * Several classes for one school in one step (owner clarification 2 Dec 2026): each class
+     * becomes its own programme with its own mentor. All or nothing: one refused class (e.g. the
+     * same class still running) saves none. The contact, if filled, applies to every class; left
+     * empty, every programme uses the school's primary contact (no duplicate contact data).
+     *
+     * @param  list<array{kategori_id: mixed, mentor_id: mixed}>  $kelas
+     * @param  array<string, mixed>  $kontak  [narahubung_nama], [narahubung_wa]
+     * @return list<ProgramMantap>
+     */
+    public function handleBanyak(User $actor, Sekolah $sekolah, array $kelas, array $kontak = []): array
+    {
+        Gate::forUser($actor)->authorize('createProgram', $sekolah);
+
+        Validator::make(['kelas' => $kelas], [
+            'kelas' => ['required', 'array', 'min:1', 'max:20'],
+            'kelas.*.kategori_id' => ['required', 'integer', 'distinct'],
+            'kelas.*.mentor_id' => ['required', 'integer'],
+        ], [
+            'kelas.required' => 'Pilih minimal satu kelas pelatihan.',
+            'kelas.*.kategori_id.required' => 'Kelas pelatihan wajib dipilih.',
+            'kelas.*.kategori_id.distinct' => 'Kelas pelatihan yang sama dipilih lebih dari sekali.',
+            'kelas.*.mentor_id.required' => 'Mentor wajib dipilih untuk setiap kelas.',
+        ])->validate();
+
+        return DB::transaction(fn () => array_map(
+            fn (array $baris) => $this->handle($actor, $sekolah, [
+                'kategori_id' => $baris['kategori_id'],
+                'mentor_id' => $baris['mentor_id'],
+            ] + array_intersect_key($kontak, array_flip(['narahubung_nama', 'narahubung_wa']))),
+            $kelas,
+        ));
     }
 }

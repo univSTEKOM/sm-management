@@ -29,15 +29,24 @@ final class ProgressRecalculator
         $sesiTerakhirDibatalkan = self::releaseCancelledLastSession($sekolah, $tl);
 
         $tlAktif = $tl->filter(fn (Kegiatan $k) => $k->status !== StatusKegiatan::Dibatalkan);
-        $sesiTerakhir = $tlAktif->first(fn (Kegiatan $k) => $k->is_sesi_terakhir);
+
+        // A school can take several classes (owner clarification 2 Dec 2026). Each Program Sekolah
+        // Mantap has its own status, progress and certificate (ProgramProgress); the former series
+        // ("sesi terakhir", tl_selesai_at, series certificate) only covers sessions without a programme.
+        $seriAktif = $tlAktif->filter(fn (Kegiatan $k) => $k->program_id === null);
+        $sesiTerakhir = $seriAktif->first(fn (Kegiatan $k) => $k->is_sesi_terakhir);
 
         $rangkaianSelesai = $sesiTerakhir !== null
-            && $tlAktif->every(fn (Kegiatan $k) => $k->status === StatusKegiatan::Selesai);
+            && $seriAktif->every(fn (Kegiatan $k) => $k->status === StatusKegiatan::Selesai);
+
+        // The school summary never overrides a class: it stays "Tindak Lanjut" while any programme
+        // session is still open.
+        $programTerbuka = $tlAktif->contains(fn (Kegiatan $k) => $k->program_id !== null && $k->status->isOpen());
 
         $posisi = match (true) {
             $awalSelesai === null => PosisiTahap::CalonMitra,
             $tlAktif->isEmpty() => PosisiTahap::MitraBelumTl,
-            $rangkaianSelesai => PosisiTahap::SelesaiProgram,
+            $rangkaianSelesai && ! $programTerbuka => PosisiTahap::SelesaiProgram,
             default => PosisiTahap::MitraTl,
         };
 
@@ -92,7 +101,7 @@ final class ProgressRecalculator
     /** BR-TL-12 / FR-JTL-10: a cancelled last session no longer counts as the last session. */
     private static function releaseCancelledLastSession(Sekolah $sekolah, Collection $tl): bool
     {
-        $cancelled = $tl->first(fn (Kegiatan $k) => $k->is_sesi_terakhir && $k->status === StatusKegiatan::Dibatalkan);
+        $cancelled = $tl->first(fn (Kegiatan $k) => $k->program_id === null && $k->is_sesi_terakhir && $k->status === StatusKegiatan::Dibatalkan);
 
         if ($cancelled === null) {
             return false;

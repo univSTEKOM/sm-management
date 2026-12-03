@@ -17,6 +17,7 @@ final class UserSnapshot
             'role' => $user->role->value,
             'cabang_id' => $user->cabang_id,
             'aktif' => $user->aktif,
+            'kategori_id' => $user->kategori_id,
         ];
     }
 }

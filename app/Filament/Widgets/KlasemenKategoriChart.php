@@ -23,7 +23,7 @@ class KlasemenKategoriChart extends ChartWidget
 
     protected ?string $heading = 'Klasemen Kategori Pelatihan';
 
-    protected ?string $description = 'Jumlah sekolah mitra per kategori, seluruh Jawa Tengah. Satu sekolah dapat terhitung di lebih dari satu kategori.';
+    protected ?string $description = 'Jumlah sekolah mitra per kelas Program Sekolah Mantap yang sudah dijadwalkan, seluruh Jawa Tengah. Satu sekolah dapat terhitung di lebih dari satu kelas.';
 
     protected ?string $pollingInterval = null;
 

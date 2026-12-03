@@ -29,6 +29,8 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -57,16 +59,30 @@ final class ProgramMantapActions
 
                 return $user !== null && AccessConfig::allows('program_mantap.manage', $user->role);
             })
-            ->modalDescription('Cukup data awal. Jadwal dan informasi teknis dilengkapi setelah mentor berkoordinasi dengan sekolah.')
+            ->modalDescription('Satu sekolah boleh memilih beberapa kelas sekaligus; setiap kelas menjadi program sendiri. Jadwal dan informasi teknis dilengkapi setelah mentor berkoordinasi dengan sekolah.')
+            ->modalWidth('3xl')
             ->schema([
                 Select::make('sekolah_id')->label('Sekolah mitra')->required()->searchable()
                     ->options(fn () => self::sekolahOptions())
                     ->helperText('Hanya sekolah yang sudah menyelesaikan pelatihan awal.')
                     ->visible($sekolah === null),
-                Select::make('kategori_id')->label('Kelas pelatihan yang dipilih')->required()
-                    ->options(fn () => self::kategoriOptions()),
-                Select::make('mentor_id')->label('Mentor yang ditugaskan')->required()->searchable()
-                    ->options(fn () => self::mentorOptions()),
+                // Owner clarification 2 Dec 2026: several classes at once, one programme each.
+                Repeater::make('kelas')->label('Kelas pelatihan yang dipilih')
+                    ->schema([
+                        Select::make('kategori_id')->label('Kelas pelatihan')->required()
+                            ->options(fn () => self::kategoriOptions())
+                            ->disableOptionsWhenSelectedInSiblingRepeaterItems()
+                            ->live()
+                            // The mentor who teaches this class is filled in (still changeable).
+                            ->afterStateUpdated(fn ($state, Set $set) => $set('mentor_id', self::mentorKelas($state))),
+                        Select::make('mentor_id')->label('Mentor yang ditugaskan')->required()->searchable()
+                            ->options(fn () => self::mentorOptions())
+                            ->helperText(fn (Get $get) => self::keteranganMentorKelas($get('kategori_id'))),
+                    ])
+                    ->columns(2)
+                    ->defaultItems(1)->minItems(1)->maxItems(20)
+                    ->addActionLabel('+ Tambah kelas')
+                    ->reorderable(false),
                 ...self::kontakFields(),
             ])
             ->action(function (Action $action, array $data) use ($sekolah) {
@@ -75,7 +91,7 @@ final class ProgramMantapActions
                         ? $sekolah()
                         : Sekolah::query()->visibleTo(auth()->user())->findOrFail((int) $data['sekolah_id']);
 
-                    app(BuatProgramMantap::class)->handle(auth()->user(), $target, $data);
+                    app(BuatProgramMantap::class)->handleBanyak(auth()->user(), $target, array_values($data['kelas'] ?? []), $data);
                 }, 'Program dibuat. Status: Menunggu Koordinasi');
             });
     }
@@ -240,7 +256,8 @@ final class ProgramMantapActions
     private static function kontakFields(): array
     {
         return [
-            TextInput::make('narahubung_nama')->label('Nama narahubung (opsional)')->maxLength(255),
+            TextInput::make('narahubung_nama')->label('Nama narahubung (opsional)')->maxLength(255)
+                ->helperText('Kosongkan untuk memakai narahubung utama sekolah.'),
             TextInput::make('narahubung_wa')->label('Nomor WhatsApp narahubung (opsional)')->tel()->maxLength(30),
         ];
     }
@@ -263,6 +280,36 @@ final class ProgramMantapActions
             ->whereNull('diarsipkan_at')
             ->whereHas('kegiatan', fn ($q) => $q->where('tahap', Tahap::Awal->value)->where('status', StatusKegiatan::Selesai->value))
             ->orderBy('nama')->pluck('nama', 'id')->all();
+    }
+
+    /** First active mentor (by name) who teaches the class, if any. */
+    private static function mentorKelas(mixed $kategoriId): ?int
+    {
+        return filled($kategoriId) ? self::mentorPengampu((int) $kategoriId)->keys()->first() : null;
+    }
+
+    private static function keteranganMentorKelas(mixed $kategoriId): ?string
+    {
+        if (blank($kategoriId)) {
+            return null;
+        }
+
+        $nama = self::mentorPengampu((int) $kategoriId);
+
+        return match ($nama->count()) {
+            0 => 'Belum ada mentor yang mengampu kelas ini (atur di menu Pengguna).',
+            1 => 'Pengampu kelas ini: '.$nama->first().'.',
+            default => 'Pengampu kelas ini: '.$nama->implode(', ').'.',
+        };
+    }
+
+    /** @return Collection<int, string> active mentors teaching the class, id => name */
+    private static function mentorPengampu(int $kategoriId): Collection
+    {
+        return User::query()
+            ->where('role', Role::Mentor->value)->where('aktif', true)
+            ->where('kategori_id', $kategoriId)
+            ->orderBy('name')->pluck('name', 'id');
     }
 
     /** @return array<int, string> */

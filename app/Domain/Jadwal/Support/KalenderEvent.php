@@ -36,7 +36,7 @@ final class KalenderEvent
                 'id' => $kegiatan->id.'-hari2',
                 'start' => $tanggal.'T'.substr((string) $kegiatan->waktu_mulai_hari2, 0, 8),
                 'end' => $tanggal.'T'.substr((string) $kegiatan->waktu_selesai_hari2, 0, 8),
-                'extendedProps' => ['sesi' => $kegiatan->nama_sesi.' (hari ke-2)'] + $events[0]['extendedProps'],
+                'extendedProps' => ['sesi' => $kegiatan->labelSesi().' (hari ke-2)'] + $events[0]['extendedProps'],
             ] + $events[0];
         }
 
@@ -60,7 +60,7 @@ final class KalenderEvent
             'classNames' => $batal ? ['kal-'.$kegiatan->tahap->value, 'kal-batal'] : ['kal-'.$kegiatan->tahap->value],
             'extendedProps' => [
                 'tahap' => $kegiatan->tahap->label(),
-                'sesi' => $kegiatan->nama_sesi,
+                'sesi' => $kegiatan->labelSesi(),
                 'mentor' => $kegiatan->mentorPelaksana?->name,
                 'status' => $kegiatan->status->label(),
                 'statusKey' => $kegiatan->status->value,

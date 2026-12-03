@@ -7,6 +7,7 @@
 
 use App\Domain\Master\Models\Cabang;
 use App\Domain\Master\Models\KategoriPelatihan;
+use App\Domain\Program\Models\ProgramMantap;
 use App\Domain\Sekolah\Actions\ProposeNarahubungChange;
 use App\Domain\Sekolah\Actions\RecordSekolahMou;
 use App\Domain\Sekolah\Models\Narahubung;
@@ -96,10 +97,14 @@ describe('list (PRD 13.2, AC-SCH-04..08)', function () {
             ->assertCanNotSeeTableRecords([$this->sekolahA, $this->sekolahB]);
     });
 
-    test('AC-SCH-05 a school with categories X and Y appears under both category filters', function () {
+    test('AC-SCH-05 a school with scheduled programmes in classes X and Y appears under both class filters', function () {
         $x = KategoriPelatihan::create(['nama' => 'Kategori X']);
         $y = KategoriPelatihan::create(['nama' => 'Kategori Y']);
-        $this->sekolahA->kategori()->sync([$x->id, $y->id]);
+        foreach ([$x, $y] as $k) {
+            ProgramMantap::create(['sekolah_id' => $this->sekolahA->id, 'kategori_id' => $k->id, 'mentor_id' => $this->mentor->id, 'status' => 'terjadwal', 'jumlah_sesi' => 1, 'created_by' => $this->ap->id]);
+        }
+        // A programme still in coordination does not count.
+        ProgramMantap::create(['sekolah_id' => $this->sekolahB->id, 'kategori_id' => $x->id, 'mentor_id' => $this->mentor->id, 'status' => 'koordinasi', 'created_by' => $this->ap->id]);
         adminPanel($this->ap);
 
         Livewire::test(ListSekolahs::class)

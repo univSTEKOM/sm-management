@@ -269,7 +269,7 @@ class KalenderJadwalWidget extends FullCalendarWidget
 
         return Kegiatan::query()
             ->visibleTo(auth()->user(), $ability)
-            ->with(['sekolah.cabang', 'metode', 'mentorPelaksana'])
+            ->with(['sekolah.cabang', 'metode', 'mentorPelaksana', 'program.kategori'])
             ->findOrFail($id);
     }
 

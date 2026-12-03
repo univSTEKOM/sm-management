@@ -8,6 +8,8 @@ use App\Domain\Master\Models\Cabang;
 use App\Domain\Master\Models\KabupatenKota;
 use App\Domain\Master\Models\KategoriPelatihan;
 use App\Domain\Mentor\Models\PenugasanMentor;
+use App\Domain\Program\Models\ProgramMantap;
+use App\Domain\Sekolah\Support\KlasemenKategori;
 use App\Domain\Sertifikat\Models\Sertifikat;
 use App\Domain\Shared\Enums\Jenjang;
 use App\Domain\Shared\Enums\PosisiTahap;
@@ -163,6 +165,26 @@ class Sekolah extends Model
     public function riwayatNarahubung(): HasManyThrough
     {
         return $this->hasManyThrough(NarahubungRiwayat::class, Narahubung::class)->latest('narahubung_riwayat.id');
+    }
+
+    /** @return HasMany<ProgramMantap, $this> */
+    public function programMantap(): HasMany
+    {
+        return $this->hasMany(ProgramMantap::class);
+    }
+
+    /**
+     * Classes of scheduled programmes (the klasemen source, owner decision 2 Dec 2026).
+     *
+     * @return list<string>
+     */
+    public function kelasProgramTerjadwal(): array
+    {
+        return $this->programMantap()
+            ->whereIn('status', array_map(fn ($s) => $s->value, KlasemenKategori::STATUS_TERHITUNG))
+            ->with('kategori')->get()
+            ->map(fn (ProgramMantap $p) => $p->kategori->nama)
+            ->unique()->sort()->values()->all();
     }
 
     /** @return HasMany<Sertifikat, $this> */

@@ -81,7 +81,7 @@ class SendSekolahNotifications
     /** AC-JTL-10 / FR-JDA: new schedule goes to the executing mentor, Admin Pusat and the branch admin. */
     public function jadwalDibuat(JadwalDibuat $event): void
     {
-        $kegiatan = Kegiatan::query()->with('sekolah', 'mentorPelaksana')->find($event->kegiatanId);
+        $kegiatan = Kegiatan::query()->with('sekolah', 'mentorPelaksana', 'program.kategori')->find($event->kegiatanId);
 
         if ($kegiatan === null) {
             return;
@@ -89,14 +89,14 @@ class SendSekolahNotifications
 
         $this->send($this->adminRecipients($kegiatan)->merge($this->pelaksana($kegiatan)), $event->actorId, Notification::make()
             ->title('Jadwal baru')
-            ->body("{$kegiatan->nama_sesi} {$kegiatan->sekolah->nama} dijadwalkan {$kegiatan->tanggal->translatedFormat('d M Y')}.")
+            ->body("{$kegiatan->labelSesi()} {$kegiatan->sekolah->nama} dijadwalkan {$kegiatan->tanggal->translatedFormat('d M Y')}.")
             ->info());
     }
 
     /** BR-ACT-07: a schedule change reaches those who prepare it: the executing mentor and the branch admin. */
     public function jadwalDiubah(JadwalDiubah $event): void
     {
-        $kegiatan = Kegiatan::query()->with('sekolah', 'mentorPelaksana')->find($event->kegiatan->id);
+        $kegiatan = Kegiatan::query()->with('sekolah', 'mentorPelaksana', 'program.kategori')->find($event->kegiatan->id);
 
         if ($kegiatan === null) {
             return;
@@ -107,13 +107,13 @@ class SendSekolahNotifications
 
         $this->send($recipients, $event->actor->id, Notification::make()
             ->title('Jadwal diubah')
-            ->body("{$kegiatan->nama_sesi} {$kegiatan->sekolah->nama} dipindah ke {$kegiatan->tanggal->translatedFormat('d M Y')}.")
+            ->body("{$kegiatan->labelSesi()} {$kegiatan->sekolah->nama} dipindah ke {$kegiatan->tanggal->translatedFormat('d M Y')}.")
             ->warning());
     }
 
     public function pelaksanaDitunjuk(PelaksanaDitunjuk $event): void
     {
-        $kegiatan = Kegiatan::query()->with('sekolah', 'mentorPelaksana')->find($event->kegiatanId);
+        $kegiatan = Kegiatan::query()->with('sekolah', 'mentorPelaksana', 'program.kategori')->find($event->kegiatanId);
 
         if ($kegiatan === null) {
             return;
@@ -121,7 +121,7 @@ class SendSekolahNotifications
 
         $this->send($this->pelaksana($kegiatan), $event->actorId, Notification::make()
             ->title('Anda ditunjuk sebagai pelaksana')
-            ->body("{$kegiatan->nama_sesi} {$kegiatan->sekolah->nama}, {$kegiatan->tanggal->translatedFormat('d M Y')}.")
+            ->body("{$kegiatan->labelSesi()} {$kegiatan->sekolah->nama}, {$kegiatan->tanggal->translatedFormat('d M Y')}.")
             ->info());
     }
 
@@ -147,7 +147,7 @@ class SendSekolahNotifications
 
     public function koordinasiDilaporkan(KoordinasiDilaporkan $event): void
     {
-        $program = ProgramMantap::query()->with('sekolah', 'mentor')->find($event->programId);
+        $program = ProgramMantap::query()->with('sekolah', 'mentor', 'kategori')->find($event->programId);
 
         if ($program === null) {
             return;
@@ -155,7 +155,7 @@ class SendSekolahNotifications
 
         $this->send(User::query()->where('aktif', true)->where('role', Role::AdminPusat->value)->get()->toBase(), $event->actorId, Notification::make()
             ->title('Laporan koordinasi baru')
-            ->body("{$program->mentor->name}: {$program->sekolah->nama}. ".($program->hasil_koordinasi?->label() ?? 'Hasil belum diisi').", status {$program->status->label()}.")
+            ->body("{$program->mentor->name}: {$program->sekolah->nama}, kelas {$program->kategori->nama}. ".($program->hasil_koordinasi?->label() ?? 'Hasil belum diisi').", status {$program->status->label()}.")
             ->info());
     }
 

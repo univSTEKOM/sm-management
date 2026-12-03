@@ -22,6 +22,7 @@ use App\Filament\Mentor\Resources\Sekolahs\Pages\ViewSekolah as MentorViewSekola
 use App\Filament\Support\JadwalActions;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Repeater;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\Support\Fixtures;
@@ -207,8 +208,9 @@ describe('school page actions', function () {
         ($this->panel)($this->ap);
         $kelas = KategoriPelatihan::create(['nama' => 'Literasi Digital']);
 
+        Repeater::fake();
         Livewire::test(KegiatanTlRelationManager::class, ($this->rmArgs)())
-            ->callTableAction('buatProgram', data: ['kategori_id' => $kelas->id, 'mentor_id' => $this->mentor->id])
+            ->callTableAction('buatProgram', data: ['kelas' => [['kategori_id' => $kelas->id, 'mentor_id' => $this->mentor->id]]])
             ->assertHasNoTableActionErrors();
 
         $program = ProgramMantap::sole();

@@ -7,6 +7,8 @@
  */
 
 use App\Domain\Audit\Models\AuditLog;
+use App\Domain\Jadwal\Actions\RescheduleKegiatan;
+use App\Domain\Jadwal\Models\Kegiatan;
 use App\Domain\Laporan\Actions\ReportKegiatan;
 use App\Domain\Master\Models\Cabang;
 use App\Domain\Master\Models\JenisKegiatan;
@@ -23,6 +25,7 @@ use App\Domain\Program\Enums\HasilKoordinasi;
 use App\Domain\Program\Enums\StatusProgram;
 use App\Domain\Program\Models\ProgramMantap;
 use App\Domain\Program\Models\ProgramMantapLog;
+use App\Domain\Sertifikat\Models\Sertifikat;
 use App\Domain\Shared\Enums\PosisiTahap;
 use App\Domain\Shared\Enums\StatusKegiatan;
 use App\Domain\Shared\Enums\Tahap;
@@ -30,9 +33,11 @@ use App\Filament\Admin\Resources\ProgramMantaps\Pages\ListProgramMantaps;
 use App\Filament\Admin\Resources\ProgramMantaps\Pages\ViewProgramMantap;
 use App\Filament\Mentor\Resources\ProgramMantaps\Pages\ListProgramMantaps as MentorListProgramMantaps;
 use App\Filament\Mentor\Resources\ProgramMantaps\Pages\ViewProgramMantap as MentorViewProgramMantap;
+use App\Filament\Mentor\Support\KelompokSesi;
 use App\Filament\Widgets\ProgramMantapStats;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Repeater;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -307,11 +312,50 @@ describe('panels', function () {
     test('Admin Pusat creates a programme from the list without any technical field', function () {
         ($this->panel)($this->ap);
 
+        Repeater::fake();
         Livewire::test(ListProgramMantaps::class)
-            ->callAction('buatProgram', data: ['sekolah_id' => $this->sekolah->id, 'kategori_id' => $this->kelas->id, 'mentor_id' => $this->mentor->id])
+            ->callAction('buatProgram', data: ['sekolah_id' => $this->sekolah->id, 'kelas' => [['kategori_id' => $this->kelas->id, 'mentor_id' => $this->mentor->id]]])
             ->assertHasNoActionErrors();
 
         expect(ProgramMantap::sole()->status)->toBe(StatusProgram::MenungguKoordinasi);
+    });
+
+    test('one form creates several classes at once, one programme each with its own mentor', function () {
+        $b = KategoriPelatihan::create(['nama' => 'Akuntan Bisnis']);
+        $c = KategoriPelatihan::create(['nama' => 'Konten Kreator']);
+        ($this->panel)($this->ap);
+
+        Repeater::fake();
+        Livewire::test(ListProgramMantaps::class)
+            ->callAction('buatProgram', data: ['sekolah_id' => $this->sekolah->id, 'kelas' => [
+                ['kategori_id' => $this->kelas->id, 'mentor_id' => $this->mentor->id],
+                ['kategori_id' => $b->id, 'mentor_id' => $this->mentorLain->id],
+                ['kategori_id' => $c->id, 'mentor_id' => $this->mentor->id],
+            ]])
+            ->assertHasNoActionErrors();
+
+        $program = ProgramMantap::where('sekolah_id', $this->sekolah->id)->get()->keyBy('kategori_id');
+        expect($program)->toHaveCount(3)
+            ->and($program[$b->id]->mentor_id)->toBe($this->mentorLain->id)
+            ->and($program->every(fn ($p) => $p->status === StatusProgram::MenungguKoordinasi && $p->narahubung_nama === null))->toBeTrue();
+    });
+
+    test('several classes are all or nothing: a duplicate or a class still running saves none', function () {
+        $b = KategoriPelatihan::create(['nama' => 'Akuntan Bisnis']);
+        $banyak = fn (array $kelas) => app(BuatProgramMantap::class)->handleBanyak($this->ap, $this->sekolah, $kelas);
+
+        expect(fn () => $banyak([
+            ['kategori_id' => $b->id, 'mentor_id' => $this->mentor->id],
+            ['kategori_id' => $b->id, 'mentor_id' => $this->mentorLain->id],
+        ]))->toThrow(ValidationException::class, 'lebih dari sekali');
+
+        ($this->buat)();
+        expect(fn () => $banyak([
+            ['kategori_id' => $b->id, 'mentor_id' => $this->mentor->id],
+            ['kategori_id' => $this->kelas->id, 'mentor_id' => $this->mentor->id],
+        ]))->toThrow(ValidationException::class, 'program kelas tersebut');
+
+        expect(ProgramMantap::where('kategori_id', $b->id)->exists())->toBeFalse();
     });
 
     test('the schedule action appears only after the coordination report', function () {
@@ -477,5 +521,105 @@ describe('laporan dan aktivitas (owner decision 2 Dec 2026)', function () {
             ->assertSee(['Sekolah meminta perubahan jadwal', 'Melakukan panggilan telepon', 'Telepon wakasek.', $this->mentor->name])
             ->assertActionHidden('laporKoordinasi')
             ->assertActionHidden('catatAktivitas');
+    });
+});
+
+/*
+ * Owner clarification 2 Dec 2026: one school can take several classes at once; each class is its
+ * own programme with its own sessions, schedule, status, progress, reports and certificate.
+ */
+describe('several classes at one school', function () {
+    beforeEach(function () {
+        $this->kelasB = KategoriPelatihan::create(['nama' => 'Akuntan Bisnis']);
+        $this->kelasC = KategoriPelatihan::create(['nama' => 'Konten Kreator']);
+        $this->tigaKelas = function () {
+            return collect([$this->kelas, $this->kelasB, $this->kelasC])->map(function (KategoriPelatihan $k) {
+                $program = ($this->buat)(['kategori_id' => $k->id]);
+                app(LaporkanKoordinasi::class)->handle($this->mentor, $program, ($this->laporan)());
+
+                return ($this->jadwal)($program->refresh(), 2, [($this->sesi)(), ($this->sesi)()]);
+            });
+        };
+    });
+
+    test('three classes are three programmes with their own sessions, numbered per class', function () {
+        $program = ($this->tigaKelas)();
+
+        expect(ProgramMantap::where('sekolah_id', $this->sekolah->id)->count())->toBe(3);
+        foreach ($program as $p) {
+            expect($p->kegiatan()->pluck('nama_sesi')->all())->toBe(['Sesi 1', 'Sesi 2'])
+                ->and($p->kegiatan()->pluck('program_id')->unique()->all())->toBe([$p->id]);
+        }
+        expect($program[1]->kegiatan()->first()->labelSesi())->toBe('Akuntan Bisnis · Sesi 1');
+    });
+
+    test('the same class cannot run twice, another class can', function () {
+        ($this->buat)();
+
+        expect(fn () => ($this->buat)())->toThrow(ValidationException::class, 'program kelas tersebut')
+            ->and(($this->buat)(['kategori_id' => $this->kelasB->id])->kategori_id)->toBe($this->kelasB->id);
+    });
+
+    test('finishing one class does not finish the others or the school', function () {
+        [$a, $b] = ($this->tigaKelas)();
+
+        foreach ($a->kegiatan as $sesi) {
+            app(ReportKegiatan::class)->handle($this->mentor, $sesi->fresh(), StatusKegiatan::Selesai, 'Selesai.');
+        }
+
+        expect($a->fresh()->status)->toBe(StatusProgram::Selesai)
+            ->and($b->fresh()->status)->toBe(StatusProgram::Terjadwal)
+            ->and($this->sekolah->fresh()->posisi_tahap)->toBe(PosisiTahap::MitraTl)
+            ->and($this->sekolah->fresh()->tl_selesai_at)->toBeNull()
+            // Only the finished class gets its certificate record.
+            ->and(Sertifikat::where('program_id', $a->id)->exists())->toBeTrue()
+            ->and(Sertifikat::where('program_id', $b->id)->exists())->toBeFalse();
+    });
+
+    test('rescheduling a session of one class leaves the other classes untouched', function () {
+        [$a, $b] = ($this->tigaKelas)();
+        $sebelum = $b->kegiatan()->get(['id', 'tanggal', 'version'])->toArray();
+
+        app(RescheduleKegiatan::class)->handle($this->ap, $a->kegiatan()->first(), ['tanggal' => now()->addWeek()->toDateString()], 'Sekolah ujian');
+
+        expect($b->kegiatan()->get(['id', 'tanggal', 'version'])->toArray())->toBe($sebelum);
+    });
+
+    test('coordination and activities stay in their class', function () {
+        $a = ($this->buat)();
+        $b = ($this->buat)(['kategori_id' => $this->kelasB->id]);
+
+        app(LaporkanKoordinasi::class)->handle($this->mentor, $a, ($this->laporan)());
+        app(CatatAktivitasProgram::class)->handle($this->mentor, $a->refresh(), ['aktivitas' => AktivitasProgram::PanggilanTelepon->value, 'tanggal_aktivitas' => today()->toDateString(), 'catatan' => 'Telepon wakasek.']);
+
+        expect($a->fresh()->hasil_koordinasi)->toBe(HasilKoordinasi::Bersedia)
+            ->and($b->fresh()->hasil_koordinasi)->toBeNull()
+            ->and($b->fresh()->status)->toBe(StatusProgram::MenungguKoordinasi)
+            ->and($b->aktivitasMentor()->count())->toBe(0);
+    });
+
+    test('a closed former series does not block a new class or its sessions', function () {
+        $this->sekolah->forceFill(['posisi_tahap' => PosisiTahap::SelesaiProgram])->save();
+
+        $program = ($this->buat)(['kategori_id' => $this->kelasB->id]);
+        app(LaporkanKoordinasi::class)->handle($this->mentor, $program, ($this->laporan)());
+        $program = ($this->jadwal)($program->refresh(), 1, [($this->sesi)(['tanggal' => now()->addWeek()->toDateString()])]);
+
+        expect($program->kegiatan()->count())->toBe(1)
+            ->and($this->sekolah->fresh()->posisi_tahap)->toBe(PosisiTahap::MitraTl);
+    });
+
+    test('the mentor agenda shows one group per class', function () {
+        ($this->tigaKelas)();
+
+        $sesi = Kegiatan::query()->where('sekolah_id', $this->sekolah->id)->where('tahap', Tahap::TindakLanjut->value)->with('program.kategori', 'sekolah')->get();
+        $kelompok = KelompokSesi::dari($sesi);
+
+        expect($kelompok)->toHaveCount(3)
+            ->and($kelompok->map->judul()->sort()->values()->all())->toBe([
+                'Program Sekolah Mantap · Akuntan Bisnis',
+                'Program Sekolah Mantap · Konten Kreator',
+                'Program Sekolah Mantap · Literasi Digital',
+            ]);
     });
 });

@@ -5,6 +5,7 @@ namespace App\Filament\Admin\Resources\Sekolahs\Tables;
 use App\Domain\Master\Models\KabupatenKota;
 use App\Domain\Master\Models\KategoriPelatihan;
 use App\Domain\Sekolah\Models\Sekolah;
+use App\Domain\Sekolah\Support\KlasemenKategori;
 use App\Domain\Sertifikat\Enums\StatusProsesSertifikat;
 use App\Domain\Shared\Enums\Jenjang;
 use App\Domain\Shared\Enums\PosisiTahap;
@@ -90,10 +91,11 @@ class SekolahsTable
                         ? $query->whereHas('penugasanAktif', fn (Builder $q) => $q->where('mentor_id', $data['value']))
                         : $query),
                 SelectFilter::make('kategori')
-                    ->label('Kategori pelatihan')
+                    ->label('Kelas program')
                     ->options(fn () => KategoriPelatihan::query()->orderBy('nama')->pluck('nama', 'id')->all())
                     ->query(fn (Builder $query, array $data) => filled($data['value'] ?? null)
-                        ? $query->whereHas('kategori', fn (Builder $q) => $q->whereKey($data['value']))
+                        ? $query->whereHas('programMantap', fn (Builder $q) => $q->where('kategori_id', $data['value'])
+                            ->whereIn('status', array_map(fn ($s) => $s->value, KlasemenKategori::STATUS_TERHITUNG)))
                         : $query),
                 TernaryFilter::make('mou')
                     ->label('MOU')

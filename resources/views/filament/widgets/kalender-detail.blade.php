@@ -27,7 +27,7 @@
         <div class="grid grid-cols-3 gap-3 px-3.5 py-2.5">
             <dt class="font-medium text-gray-500 dark:text-gray-400">Sesi</dt>
             <dd class="col-span-2 {{ $batal ? 'line-through text-gray-400' : 'font-medium text-gray-900 dark:text-white' }}">
-                {{ $kegiatan->nama_sesi }}
+                {{ $kegiatan->labelSesi() }}
             </dd>
         </div>
 

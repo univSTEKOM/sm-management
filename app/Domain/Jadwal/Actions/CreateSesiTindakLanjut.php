@@ -66,14 +66,16 @@ final class CreateSesiTindakLanjut
                 throw DomainRuleViolation::withMessage('Sesi tindak lanjut hanya dapat dibuat setelah pelatihan awal selesai.');
             }
 
-            if ($locked->posisi_tahap === PosisiTahap::SelesaiProgram) {
+            // A closed former series does not block the sessions of a class programme (each class is independent).
+            if ($program === null && $locked->posisi_tahap === PosisiTahap::SelesaiProgram) {
                 throw DomainRuleViolation::withMessage('Rangkaian tindak lanjut sudah selesai. Admin Pusat perlu membukanya kembali sebelum menambah sesi.');
             }
 
             // BR-TL-10 / AC-JTL-13: a last session that is not cancelled closes the list to mentors.
             // A cancelled last session no longer counts (BR-TL-12).
-            $sesiTerakhirBerlaku = $locked->kegiatan()
+            $sesiTerakhirBerlaku = $program === null && $locked->kegiatan()
                 ->where('tahap', Tahap::TindakLanjut->value)
+                ->whereNull('program_id')
                 ->where('is_sesi_terakhir', true)
                 ->where('status', '<>', StatusKegiatan::Dibatalkan->value)
                 ->exists();
@@ -86,15 +88,18 @@ final class CreateSesiTindakLanjut
                 ? KegiatanRules::resolveExecutor($actor, $locked, $requested)
                 : KegiatanRules::resolveProgramExecutor($actor, $locked, $program, $requested);
 
-            // AC-JTL-02: next number is the largest plus one (cancelled sessions keep theirs).
+            // AC-JTL-02: next number is the largest plus one (cancelled sessions keep theirs). The
+            // number is unique per school; the default name counts within the class programme so
+            // each class has its own "Sesi 1, 2, ..." (owner clarification 2 Dec 2026).
             $urutan = (int) $locked->kegiatan()->where('tahap', Tahap::TindakLanjut->value)->max('urutan') + 1;
+            $nomorSesi = $program === null ? $urutan : Kegiatan::query()->where('program_id', $program->id)->count() + 1;
 
             $kegiatan = Kegiatan::create([
                 'sekolah_id' => $locked->id,
                 'program_id' => $program?->id,
                 'tahap' => Tahap::TindakLanjut,
                 'urutan' => $urutan,
-                'nama_sesi' => filled($data['nama_sesi'] ?? null) ? trim((string) $data['nama_sesi']) : 'Sesi '.$urutan,
+                'nama_sesi' => filled($data['nama_sesi'] ?? null) ? trim((string) $data['nama_sesi']) : 'Sesi '.$nomorSesi,
                 'jenis_kegiatan_id' => $data['jenis_kegiatan_id'],
                 'metode_id' => $metode->id,
                 'tanggal' => $data['tanggal'],

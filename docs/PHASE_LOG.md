@@ -645,3 +645,29 @@ Migrasi `2026_12_01_000001_add_pengelolaan_to_sertifikat.php` (cukup `php artisa
 - Status otomatis: Sedang Berlangsung sejak mulai hari ke-1 hingga selesai hari ke-2 (termasuk malam di antaranya), lalu Selesai.
 - Kalender menampilkan dua entri (id hari ke-2: `{id}-hari2`). Detail kalender, Kegiatan Saya, halaman Pelatihan Awal mentor, tabel Jadwal, tabel kegiatan sekolah, dan jadwal di Pengelolaan Sertifikat menampilkan kedua hari.
 - Asumsi: hari ke-2 tidak harus berurutan (boleh lewat akhir pekan), cukup setelah hari ke-1. Tanpa input `lama_hari` (pemanggil lama/seeder) jadwal dianggap 1 hari.
+
+### Klasemen dari kelas Program Sekolah Mantap (keputusan pemilik produk 2 Des 2026)
+
+- Klasemen kategori kini dihitung dari **kelas Program Sekolah Mantap yang jadwalnya sudah ditetapkan** (status Terjadwal, Berlangsung, Selesai), bukan dari field "Kategori pelatihan" di data sekolah. Field itu jarang diisi sehingga klasemen kosong. Mengubah sumber data FR-RNK-01; BR-RNK-01..04 tetap: sekolah unik per kelas, hanya sekolah resmi mitra, arsip tetap dihitung.
+- Field "Kategori pelatihan" disembunyikan dari form sekolah; data lama tetap tersimpan (tidak dihapus, tidak dihitung). Detail sekolah menampilkan "Kelas Program Sekolah Mantap"; filter daftar sekolah "Kelas program" memakai sumber yang sama.
+- `DemoSeeder` menambah program Selesai untuk sekolah mitra demo agar klasemen terisi.
+
+### Satu sekolah, beberapa kelas Program Sekolah Mantap (klarifikasi pemilik produk 2 Des 2026)
+
+Audit: struktur sudah mendukung banyak kelas per sekolah (`program_mantap` per sekolah+kelas, unique hanya untuk kelas yang sama yang belum selesai; `kegiatan.program_id`; log, hasil koordinasi, dan sertifikat per program; Kegiatan Saya dikelompokkan per `program_id`). Tidak ada migration. Asumsi satu-kelas yang ditemukan dan diperbaiki:
+
+- `ProgressRecalculator`: logika rangkaian lama (sesi terakhir, `tl_selesai_at`, sertifikat rangkaian) kini hanya untuk sesi tanpa program. Sebelumnya sesi program ikut dihitung sehingga program kelas lain dapat menunda/membatalkan "rangkaian selesai". Posisi sekolah tetap "Tindak Lanjut" selama ada sesi program terbuka; status tiap kelas tetap milik program.
+- `CreateSesiTindakLanjut`: rangkaian lama yang sudah selesai dan "sesi terakhir" rangkaian lama tidak lagi memblokir sesi program kelas. Nama bawaan sesi program dinomori per kelas ("Sesi 1, 2, …" per kelas); `urutan` tetap unik per sekolah (constraint lama dipertahankan).
+- `BuatProgramMantap`: penutupan rangkaian lama tidak lagi menolak kelas baru. Yang tetap ditolak: kelas yang sama yang masih berjalan.
+- Konteks kelas: `Kegiatan::labelSesi()` ("Akuntan Bisnis · Sesi 2") dipakai di notifikasi jadwal, kalender, detail kalender, dan catatan laporan sekolah; tabel kegiatan sekolah punya kolom "Kelas program"; notifikasi laporan koordinasi menyebut kelasnya.
+- Narahubung program tetap opsional (kosong = narahubung utama sekolah), tidak diduplikasi.
+- Form "Buat Program Sekolah Mantap" kini menerima beberapa kelas sekaligus (repeater: kelas + mentor per baris, kelas tidak boleh ganda). `BuatProgramMantap::handleBanyak` membuat satu program per kelas dalam satu transaksi (semua atau tidak sama sekali). Narahubung opsional berlaku untuk semua kelas; kosong = narahubung utama sekolah.
+
+### Kelas pelatihan per akun mentor (keputusan pemilik produk 2 Des 2026)
+
+- Satu akun mentor mengampu **satu** kelas pelatihan (mis. hukum@… = Pengacara Bisnis). Kolom baru `users.kategori_id` (nullable, migration `2026_12_02_000005_add_kategori_to_users`, non-destruktif). Satu kelas boleh diampu beberapa mentor.
+- Diatur di menu Pengguna ("Kelas pelatihan yang diampu", hanya role Mentor); ganti role dari Mentor mengosongkannya. Tercatat di audit (`kategori_id` di snapshot pengguna).
+- Form Buat Program: memilih kelas otomatis mengisi mentor pengampunya (mentor aktif pertama menurut nama), tetap dapat diganti; keterangan menampilkan pengampu atau peringatan bila belum ada.
+- `program_mantap.mentor_id` tetap sumber kebenaran penugasan; scope dan permission tidak berubah.
+- `MasterRegistry`: kelas yang dipakai program atau akun mentor tidak dapat dihapus (sebelumnya `program_mantap` belum tercatat sehingga penghapusan gagal di FK).
+- Draf sebelumnya (tabel `mentor_kategori`, banyak kelas per mentor) dibatalkan; migration baru memindahkan satu kelas per mentor bila tabel itu sempat dibuat di DB dev lalu menghapusnya.

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Domain\Master\Models\Cabang;
+use App\Domain\Master\Models\KategoriPelatihan;
 use App\Domain\Shared\Enums\Role;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
@@ -26,7 +27,7 @@ use Illuminate\Support\Carbon;
  * @property int $gagal_login
  * @property Carbon|null $dikunci_sampai
  */
-#[Fillable(['name', 'email', 'password', 'telepon', 'role', 'cabang_id', 'aktif', 'wajib_ganti_password'])]
+#[Fillable(['name', 'email', 'password', 'telepon', 'role', 'cabang_id', 'kategori_id', 'aktif', 'wajib_ganti_password'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements FilamentUser
 {
@@ -90,5 +91,15 @@ class User extends Authenticatable implements FilamentUser
     public function hasRole(Role $role): bool
     {
         return $this->role === $role;
+    }
+
+    /**
+     * The one training class this mentor teaches (owner decision 2 Dec 2026).
+     *
+     * @return BelongsTo<KategoriPelatihan, $this>
+     */
+    public function kelasPelatihan(): BelongsTo
+    {
+        return $this->belongsTo(KategoriPelatihan::class, 'kategori_id');
     }
 }

@@ -30,7 +30,7 @@ final class MasterRegistry
         ],
         KategoriPelatihan::class => [
             'fields' => ['nama', 'deskripsi'],
-            'usage' => [['sekolah_kategori', 'kategori_id']],
+            'usage' => [['sekolah_kategori', 'kategori_id'], ['program_mantap', 'kategori_id'], ['users', 'kategori_id']],
         ],
         JenisKegiatan::class => [
             'fields' => ['nama'],

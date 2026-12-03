@@ -111,6 +111,14 @@ class Kegiatan extends Model
     }
 
     /** 1 or 2 (owner decision 2 Dec 2026: initial training lasts 1 or 2 days). */
+    /** "Akuntan Bisnis · Sesi 2" for a class programme session, the plain name otherwise. */
+    public function labelSesi(): string
+    {
+        $kelas = $this->program_id !== null ? $this->program?->kategori?->getAttribute('nama') : null;
+
+        return $kelas !== null ? "{$kelas} · {$this->nama_sesi}" : (string) $this->nama_sesi;
+    }
+
     public function jumlahHari(): int
     {
         return $this->tanggal_hari2 === null ? 1 : 2;

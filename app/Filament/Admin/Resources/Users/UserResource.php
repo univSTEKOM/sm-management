@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources\Users;
 
 use App\Domain\Master\Models\Cabang;
+use App\Domain\Master\Models\KategoriPelatihan;
 use App\Domain\Mentor\Models\PenugasanMentor;
 use App\Domain\Pengguna\Actions\ActivateUser;
 use App\Domain\Pengguna\Actions\DeactivateUser;
@@ -76,6 +77,14 @@ class UserResource extends Resource
                 ->visible(fn (Get $get) => in_array(self::roleValue($get('role')), [Role::AdminCabang->value, Role::Mentor->value], true))
                 ->required(fn (Get $get) => self::roleValue($get('role')) === Role::AdminCabang->value)
                 ->helperText(fn (Get $get) => self::roleValue($get('role')) === Role::Mentor->value ? 'Opsional, hanya sebagai informasi.' : null),
+            // Owner decision 2 Dec 2026: one class per mentor account; fills the mentor for new programmes.
+            Select::make('kategori_id')
+                ->label('Kelas pelatihan yang diampu')
+                ->options(fn (?User $record) => KategoriPelatihan::query()
+                    ->where(fn ($q) => $q->where('aktif', true)->when($record?->kategori_id, fn ($q, $id) => $q->orWhere('id', $id)))
+                    ->orderBy('nama')->pluck('nama', 'id')->all())
+                ->visible(fn (Get $get) => self::roleValue($get('role')) === Role::Mentor->value)
+                ->helperText('Mentor otomatis dipilih saat membuat program untuk kelas ini (tetap dapat diganti).'),
             TextInput::make('password')
                 ->label('Password awal')
                 ->password()
@@ -90,12 +99,13 @@ class UserResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with('cabang'))
+            ->modifyQueryUsing(fn ($query) => $query->with('cabang', 'kelasPelatihan'))
             ->columns([
                 TextColumn::make('name')->label('Nama')->searchable()->sortable(),
                 TextColumn::make('email')->label('Email')->searchable(),
                 TextColumn::make('role')->label('Role')->badge()->formatStateUsing(fn (Role $state) => $state->label())->color('gray'),
                 TextColumn::make('cabang.nama')->label('Cabang')->placeholder('—'),
+                TextColumn::make('kelasPelatihan.nama')->label('Kelas diampu')->placeholder('—')->toggleable(),
                 IconColumn::make('aktif')->label('Aktif')->boolean(),
                 TextColumn::make('last_login_at')->label('Login terakhir')->since()->placeholder('Belum pernah')->sortable(),
             ])
@@ -197,6 +207,10 @@ class UserResource extends Resource
         if ($role !== $record->role->value || $cabangId !== $record->cabang_id) {
             $input['role'] = $role;
             $input['cabang_id'] = $cabangId;
+        }
+
+        if ($role === Role::Mentor->value) {
+            $input['kategori_id'] = filled($data['kategori_id'] ?? null) ? (int) $data['kategori_id'] : null;
         }
 
         return $input;

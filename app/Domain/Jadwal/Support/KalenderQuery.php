@@ -23,7 +23,7 @@ final class KalenderQuery
      */
     public static function build(User $user, string $from, string $to, array $filters = []): Builder
     {
-        $query = Kegiatan::query()->with(['sekolah.cabang', 'metode', 'mentorPelaksana']);
+        $query = Kegiatan::query()->with(['sekolah.cabang', 'metode', 'mentorPelaksana', 'program.kategori']);
 
         ScopeResolver::applyToKegiatanQuery($query, $user, 'kegiatan.view');
 

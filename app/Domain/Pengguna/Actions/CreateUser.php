@@ -25,13 +25,14 @@ final class CreateUser
     {
         Gate::forUser($actor)->authorize('create', User::class);
 
-        $input = Arr::only($input, ['name', 'email', 'telepon', 'role', 'cabang_id', 'password']);
+        $input = Arr::only($input, ['name', 'email', 'telepon', 'role', 'cabang_id', 'password', 'kategori_id']);
         $input['email'] = isset($input['email']) ? mb_strtolower(trim((string) $input['email'])) : null;
 
         $data = Validator::make($input, [
             ...AccountRules::profile(),
             ...AccountRules::role($actor),
             'password' => AccountRules::password(),
+            ...AccountRules::kelas(),
         ])->validate();
 
         $role = Role::from($data['role']);
@@ -43,6 +44,7 @@ final class CreateUser
                 'telepon' => $data['telepon'] ?? null,
                 'role' => $role,
                 'cabang_id' => AccountRules::cabangFor($role, $data['cabang_id'] ?? null),
+                'kategori_id' => AccountRules::kelasFor($role, $data['kategori_id'] ?? null),
                 'password' => $data['password'],
                 'aktif' => true,
                 'wajib_ganti_password' => true,

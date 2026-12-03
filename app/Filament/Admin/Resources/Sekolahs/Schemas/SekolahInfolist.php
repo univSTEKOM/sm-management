@@ -40,7 +40,8 @@ class SekolahInfolist
                                 TextEntry::make('kabupatenKota.nama')->label('Kabupaten/Kota'),
                                 TextEntry::make('cabang.nama')->label('Cabang'),
                                 TextEntry::make('tanggal_mitra')->label('Tanggal mitra')->date('d M Y')->placeholder('-'),
-                                TextEntry::make('kategori.nama')->label('Kategori pelatihan')->badge()->color('gray')->placeholder('-'),
+                                TextEntry::make('kelas_program')->label('Kelas Program Sekolah Mantap')->badge()->color('gray')->placeholder('-')
+                                    ->state(fn (Sekolah $record) => $record->kelasProgramTerjadwal()),
                                 TextEntry::make('alamat')->columnSpanFull()->placeholder('-'),
                             ]),
                             Section::make('Status')->columns(3)->schema([
@@ -99,7 +100,7 @@ class SekolahInfolist
                                     ->placeholder('Belum ada catatan laporan.')
                                     ->columns(4)
                                     ->schema([
-                                        TextEntry::make('kegiatan.nama_sesi')->label('Kegiatan')
+                                        TextEntry::make('kegiatan_label')->label('Kegiatan')->state(fn ($record) => $record->kegiatan->labelSesi())
                                             ->helperText(fn ($record) => $record->kegiatan->tahap->label()),
                                         TextEntry::make('penulis.name')->label('Ditulis oleh'),
                                         TextEntry::make('created_at')->label('Tanggal')->dateTime('d M Y H:i'),

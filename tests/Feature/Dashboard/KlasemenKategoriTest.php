@@ -7,6 +7,9 @@
 
 use App\Domain\Master\Models\Cabang;
 use App\Domain\Master\Models\KategoriPelatihan;
+use App\Domain\Program\Enums\StatusProgram;
+use App\Domain\Program\Models\ProgramMantap;
+use App\Domain\Sekolah\Models\Sekolah;
 use App\Domain\Sekolah\Support\KlasemenKategori;
 use App\Domain\Shared\Enums\Tahap;
 use App\Filament\Widgets\KlasemenKategoriChart;
@@ -30,9 +33,17 @@ beforeEach(function () {
     $this->akuntan = KategoriPelatihan::create(['nama' => 'Akuntan Bisnis']);
     $this->kosong = KategoriPelatihan::create(['nama' => 'Pengacara Bisnis']);
 
+    // Owner decision 2 Dec 2026: the klasemen counts classes of scheduled Program Sekolah Mantap.
+    $this->program = fn (Sekolah $sekolah, KategoriPelatihan $kategori, StatusProgram $status = StatusProgram::Terjadwal) => ProgramMantap::create([
+        'sekolah_id' => $sekolah->id, 'kategori_id' => $kategori->id, 'mentor_id' => $this->mentor->id,
+        'status' => $status->value, 'jumlah_sesi' => 2, 'created_by' => $this->ap->id,
+    ]);
+
     $this->mitra = function (Cabang $cabang, array $kategori, array $attributes = []) {
         $sekolah = Fixtures::sekolah($cabang, null, ['tanggal_mitra' => now()->subMonths(3)->toDateString()] + $attributes);
-        $sekolah->kategori()->attach(collect($kategori)->map->id->all());
+        foreach ($kategori as $k) {
+            ($this->program)($sekolah, $k);
+        }
 
         return $sekolah;
     };
@@ -60,10 +71,39 @@ describe('counting rules', function () {
 
     test('AC-RNK-06 / BR-RNK-04 a candidate school (not yet an official partner) is not counted', function () {
         $calon = Fixtures::sekolah($this->cabangA, null, ['tanggal_mitra' => null]);
-        $calon->kategori()->attach($this->jasa->id);
+        ($this->program)($calon, $this->jasa);
         ($this->mitra)($this->cabangA, [$this->jasa]);
 
         expect(($this->klasemen)()['Jasa Layanan Bisnis']['jumlah'])->toBe(1);
+    });
+
+    test('only programmes with a set schedule count: Terjadwal, Berlangsung and Selesai', function (StatusProgram $status, int $jumlah) {
+        $sekolah = Fixtures::sekolah($this->cabangA, null, ['tanggal_mitra' => now()->subMonth()->toDateString()]);
+        ($this->program)($sekolah, $this->jasa, $status);
+
+        expect(($this->klasemen)()['Jasa Layanan Bisnis']['jumlah'])->toBe($jumlah);
+    })->with([
+        'menunggu koordinasi' => [StatusProgram::MenungguKoordinasi, 0],
+        'koordinasi' => [StatusProgram::Koordinasi, 0],
+        'menunggu penjadwalan' => [StatusProgram::MenungguPenjadwalan, 0],
+        'terjadwal' => [StatusProgram::Terjadwal, 1],
+        'berlangsung' => [StatusProgram::Berlangsung, 1],
+        'selesai' => [StatusProgram::Selesai, 1],
+    ]);
+
+    test('BR-RNK-01 two programmes of the same class at one school count once', function () {
+        $sekolah = ($this->mitra)($this->cabangA, []);
+        ($this->program)($sekolah, $this->jasa, StatusProgram::Selesai);
+        ($this->program)($sekolah, $this->jasa, StatusProgram::Terjadwal);
+
+        expect(($this->klasemen)()['Jasa Layanan Bisnis']['jumlah'])->toBe(1);
+    });
+
+    test('the category field on the school record no longer counts', function () {
+        $sekolah = ($this->mitra)($this->cabangA, []);
+        $sekolah->kategori()->attach($this->barber->id);
+
+        expect(($this->klasemen)()['Barbershop']['jumlah'])->toBe(0);
     });
 
     test('BR-RNK-04 an archived partner school is still counted', function () {

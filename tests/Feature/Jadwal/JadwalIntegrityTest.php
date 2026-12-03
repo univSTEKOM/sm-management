@@ -243,7 +243,7 @@ describe('branch isolation through direct calls', function () {
 
         try {
             Livewire::test(KegiatanTlRelationManager::class, ['ownerRecord' => $sekolah, 'pageClass' => ViewSekolah::class])
-                ->callTableAction('buatProgram', data: ['kategori_id' => $kelas->id, 'mentor_id' => $this->mentor->id]);
+                ->callTableAction('buatProgram', data: ['kelas' => [['kategori_id' => $kelas->id, 'mentor_id' => $this->mentor->id]]]);
         } catch (Throwable) {
             // Refused (403 or hidden action): either way nothing is written.
         }
