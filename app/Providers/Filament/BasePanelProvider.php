@@ -43,7 +43,8 @@ abstract class BasePanelProvider extends PanelProvider
             ->id($id)
             ->path($id)
             ->viteTheme("resources/css/filament/{$theme}/theme.css")
-            ->favicon(asset('favicon.png'))
+            // Bump ?v= whenever the icon file changes: browsers cache favicons by URL for a long time.
+            ->favicon(asset('favicon.png?v=2'))
             ->login(Login::class)
             ->profile(EditProfile::class, isSimple: false)
             // Calendar (TD-13): standard MIT views only. `interaction` and every premium plugin stay unregistered.
