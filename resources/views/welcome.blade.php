@@ -3,6 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
+        <link rel="icon" type="image/svg+xml" href="https://sin1.contabostorage.com/adef61e95f524badb0b95b15d2c793b7:portal/logos/01KSEJP514W6FNCBQ3JVQB49DG.png">
 
         <title>{{ config('app.name', 'Laravel') }}</title>
 
