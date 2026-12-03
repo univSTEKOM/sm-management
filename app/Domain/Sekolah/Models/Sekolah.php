@@ -8,6 +8,8 @@ use App\Domain\Master\Models\Cabang;
 use App\Domain\Master\Models\KabupatenKota;
 use App\Domain\Master\Models\KategoriPelatihan;
 use App\Domain\Mentor\Models\PenugasanMentor;
+use App\Domain\Program\Models\ProgramMantap;
+use App\Domain\Sekolah\Support\KlasemenKategori;
 use App\Domain\Sertifikat\Models\Sertifikat;
 use App\Domain\Shared\Enums\Jenjang;
 use App\Domain\Shared\Enums\PosisiTahap;
@@ -165,6 +167,26 @@ class Sekolah extends Model
         return $this->hasManyThrough(NarahubungRiwayat::class, Narahubung::class)->latest('narahubung_riwayat.id');
     }
 
+    /** @return HasMany<ProgramMantap, $this> */
+    public function programMantap(): HasMany
+    {
+        return $this->hasMany(ProgramMantap::class);
+    }
+
+    /**
+     * Classes of scheduled programmes (the klasemen source, owner decision 2 Dec 2026).
+     *
+     * @return list<string>
+     */
+    public function kelasProgramTerjadwal(): array
+    {
+        return $this->programMantap()
+            ->whereIn('status', array_map(fn ($s) => $s->value, KlasemenKategori::STATUS_TERHITUNG))
+            ->with('kategori')->get()
+            ->map(fn (ProgramMantap $p) => $p->kategori->nama)
+            ->unique()->sort()->values()->all();
+    }
+
     /** @return HasMany<Sertifikat, $this> */
     public function sertifikat(): HasMany
     {
@@ -262,14 +284,18 @@ class Sekolah extends Model
         return "{$selesai}/{$total} sesi selesai";
     }
 
-    /** PRD 15.4. Uses the eager-loaded `sertifikat` relation when present. */
+    /**
+     * PRD 15.4. Uses the eager-loaded `sertifikat` relation when present. Since 1 Dec 2026 a school
+     * may hold several follow-up records (one per finished programme): the stage is Tersedia only
+     * when every record of it is available.
+     */
     public function statusSertifikat(Tahap $tahap): StatusSertifikat
     {
-        $sertifikat = $this->sertifikat->firstWhere('tahap', $tahap);
+        $sertifikat = $this->sertifikat->where('tahap', $tahap);
 
         return match (true) {
-            $sertifikat === null => StatusSertifikat::BelumBerlaku,
-            $sertifikat->isTersedia() => StatusSertifikat::Tersedia,
+            $sertifikat->isEmpty() => StatusSertifikat::BelumBerlaku,
+            $sertifikat->every(fn (Sertifikat $s) => $s->isTersedia()) => StatusSertifikat::Tersedia,
             default => StatusSertifikat::MenungguPenerbitan,
         };
     }
@@ -279,7 +305,7 @@ class Sekolah extends Model
         return $this->diarsipkan_at !== null;
     }
 
-    /** Rows the user may read (role, branch, assignment; PRD 27.3 A-01 for mentors). */
+    /** Rows the user may read (role, branch, assignment). */
     #[Scope]
     protected function visibleTo(Builder $query, User $user, string $ability = 'sekolah.view'): void
     {

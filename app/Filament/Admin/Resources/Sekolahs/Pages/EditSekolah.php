@@ -24,7 +24,6 @@ class EditSekolah extends EditRecord
     {
         /** @var Sekolah $sekolah */
         $sekolah = $this->getRecord();
-        $data['kategori_ids'] = $sekolah->kategori()->pluck('kategori_pelatihan.id')->all();
 
         return $data;
     }

@@ -22,9 +22,10 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Read-only school list for mentors. Default view is "Sekolah Saya" (assigned schools);
- * when A-01 lets mentors see every school the filter can be cleared, but report notes and
- * certificate links stay limited to assigned schools (see SekolahInfolist).
+ * Read-only school list for mentors. Mentors read every school (owner decision 30 Nov 2026);
+ * the default view is "Sekolah Saya" (assigned schools) and the filter can be cleared. Report
+ * notes and certificate links stay limited to assigned schools (see SekolahInfolist), and every
+ * write (proposal, report) is authorized against the assignment.
  */
 class SekolahResource extends Resource
 {
@@ -48,7 +49,8 @@ class SekolahResource extends Resource
     {
         $user = auth()->user();
 
-        return $user !== null && $user->aktif && $user->role === Role::Mentor;
+        // Superadmin (full access) may open the mentor panel's read pages; data and actions follow the policies.
+        return $user !== null && $user->aktif && in_array($user->role, [Role::Mentor, Role::Superadmin], true);
     }
 
     public static function getEloquentQuery(): Builder
@@ -70,7 +72,7 @@ class SekolahResource extends Resource
             ->columns([
                 TextColumn::make('nama')->label('Nama sekolah')->searchable()->sortable()->wrap()
                     ->description(fn (Sekolah $record) => $record->kabupatenKota->nama),
-                TextColumn::make('jenjang')->badge()->color(fn (Jenjang $state) => $state->color()),
+                TextColumn::make('jenjang')->badge()->color(fn (Jenjang $state) => $state->color())->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('status_pelatihan')->label('Status')->badge()
                     ->state(fn (Sekolah $record) => $record->statusPelatihan()->label())
                     ->color(fn (Sekolah $record) => $record->statusPelatihan()->color()),
@@ -82,7 +84,7 @@ class SekolahResource extends Resource
                 TextColumn::make('narahubungUtama.nama')->label('Narahubung')->placeholder('-')
                     ->description(fn (Sekolah $record) => $record->narahubungUtama?->nomor_wa)
                     ->url(fn (Sekolah $record) => $record->narahubungUtama?->waUrl(), shouldOpenInNewTab: true),
-                TextColumn::make('sertifikat')->label('Sertifikat Awal / TL')
+                TextColumn::make('sertifikat')->label('Sertifikat Awal / PSM')
                     ->state(fn (Sekolah $record) => $record->statusSertifikat(Tahap::Awal)->label().' / '.$record->statusSertifikat(Tahap::TindakLanjut)->label()),
             ])
             ->filters([

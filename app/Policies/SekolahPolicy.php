@@ -64,10 +64,16 @@ class SekolahPolicy
         return ! $sekolah->isArchived() && ScopeResolver::allows($user, 'awal.create', $sekolah);
     }
 
-    /** FR-JTL-01 / BR-ACT-12: admins in scope and the responsible mentor add follow-up sessions. */
+    /** FR-JTL-01, owner decision 28 Nov 2026: only Superadmin and Admin Pusat set follow-up sessions. */
     public function createTl(User $user, Sekolah $sekolah): bool
     {
         return ! $sekolah->isArchived() && ScopeResolver::allows($user, 'tl.create', $sekolah);
+    }
+
+    /** A Sekolah Mantap programme for this school (program_mantap.manage). */
+    public function createProgram(User $user, Sekolah $sekolah): bool
+    {
+        return ! $sekolah->isArchived() && ScopeResolver::allows($user, 'program_mantap.manage', $sekolah);
     }
 
     /** BR-TL-10: once the last session is set, only Admin Pusat adds sessions. */

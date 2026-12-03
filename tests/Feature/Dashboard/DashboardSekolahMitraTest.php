@@ -10,6 +10,7 @@ use App\Domain\Sekolah\Models\Sekolah;
 use App\Domain\Shared\Enums\Jenjang;
 use App\Filament\Pages\DashboardSekolahMitra;
 use App\Filament\Widgets\KlasemenKategoriChart;
+use App\Filament\Widgets\ProgramMantapStats;
 use App\Filament\Widgets\SekolahMitraStats;
 use App\Filament\Widgets\SekolahMitraTable;
 use App\Models\User;
@@ -28,23 +29,23 @@ beforeEach(function () {
     $this->smaA = Fixtures::sekolah($this->cabangA, null, ['nama' => 'SMKN Beta Dua', 'jenjang' => Jenjang::SMK]);
     $this->sdB = Fixtures::sekolah($this->cabangB, null, ['nama' => 'SMAN Gamma Tiga', 'jenjang' => Jenjang::SMA]);
 
-    $this->tampil = function (User $user, string $panel = 'admin') {
+    $this->tampil = function (User $user, ?string $panel = null) {
         $this->actingAs($user);
-        Filament::setCurrentPanel($panel);
+        Filament::setCurrentPanel($panel ?? $user->role->panelId());
     };
 });
 
-test('sections are ordered: statistics, klasemen, then the school table', function () {
+test('sections are ordered: statistics, programme stages, klasemen, then the school table', function () {
     ($this->tampil)($this->ap);
 
     $widgets = Livewire::test(DashboardSekolahMitra::class)->instance()->getWidgets();
 
-    expect($widgets)->toBe([SekolahMitraStats::class, KlasemenKategoriChart::class, SekolahMitraTable::class])
+    expect($widgets)->toBe([SekolahMitraStats::class, ProgramMantapStats::class, KlasemenKategoriChart::class, SekolahMitraTable::class])
         ->and(Livewire::test(DashboardSekolahMitra::class)->instance()->getTitle())->toBe('Dashboard Sekolah Mitra');
 });
 
-test('both panels use the dashboard page', function () {
-    foreach (['admin', 'mentor'] as $panel) {
+test('every panel uses the dashboard page', function () {
+    foreach (['superadmin', 'pusat', 'cabang', 'mentor'] as $panel) {
         expect(Filament::getPanel($panel)->getPages())->toContain(DashboardSekolahMitra::class);
     }
 });
@@ -82,9 +83,11 @@ test('search finds a school by name', function () {
 
 test('filters combine with AND', function () {
     ($this->tampil)($this->ap);
+    // The level (jenjang) filter is hidden from the UI (R-02), so the MOU filter is combined instead.
+    $this->smaA->forceFill(['mou_dokumen_path' => 'mou/beta.pdf'])->saveQuietly();
 
     Livewire::test(SekolahMitraTable::class)
-        ->filterTable('jenjang', 'SMA')
+        ->filterTable('mou', false)
         ->assertCanSeeTableRecords([$this->sdA, $this->sdB])
         ->assertCanNotSeeTableRecords([$this->smaA])
         ->searchTable('Gamma')

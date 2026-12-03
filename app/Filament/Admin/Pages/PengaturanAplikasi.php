@@ -7,6 +7,7 @@ use App\Domain\Master\Models\AppSetting;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Actions;
@@ -49,6 +50,9 @@ class PengaturanAplikasi extends Page
     {
         $this->form->fill([
             AppSetting::LOKASI_KAMPUS_PUSAT => AppSetting::get(AppSetting::LOKASI_KAMPUS_PUSAT),
+            AppSetting::LINK_REGISTRASI => AppSetting::get(AppSetting::LINK_REGISTRASI),
+            AppSetting::LINK_PRESENSI => AppSetting::get(AppSetting::LINK_PRESENSI),
+            AppSetting::LINK_ZOOM => AppSetting::get(AppSetting::LINK_ZOOM),
         ]);
     }
 
@@ -62,6 +66,21 @@ class PengaturanAplikasi extends Page
                     ->helperText('Lokasi default Pelatihan Awal (selalu offline di kampus pusat).')
                     ->required()
                     ->maxLength(500),
+                TextInput::make(AppSetting::LINK_REGISTRASI)
+                    ->label('Link Registrasi')
+                    ->helperText('URL link registrasi peserta. Muncul di menu sidebar.')
+                    ->url()
+                    ->maxLength(1000),
+                TextInput::make(AppSetting::LINK_PRESENSI)
+                    ->label('Link Presensi')
+                    ->helperText('URL link presensi peserta. Muncul di menu sidebar.')
+                    ->url()
+                    ->maxLength(1000),
+                TextInput::make(AppSetting::LINK_ZOOM)
+                    ->label('Link Zoom')
+                    ->helperText('URL link Zoom / meeting utama. Muncul di menu sidebar.')
+                    ->url()
+                    ->maxLength(1000),
             ]);
     }
 
@@ -84,7 +103,12 @@ class PengaturanAplikasi extends Page
         $data = $this->form->getState();
 
         try {
-            app(UpdateAppSetting::class)->handle(auth()->user(), AppSetting::LOKASI_KAMPUS_PUSAT, $data[AppSetting::LOKASI_KAMPUS_PUSAT]);
+            $action = app(UpdateAppSetting::class);
+            $actor = auth()->user();
+            $action->handle($actor, AppSetting::LOKASI_KAMPUS_PUSAT, $data[AppSetting::LOKASI_KAMPUS_PUSAT]);
+            $action->handle($actor, AppSetting::LINK_REGISTRASI, $data[AppSetting::LINK_REGISTRASI] ?? null);
+            $action->handle($actor, AppSetting::LINK_PRESENSI, $data[AppSetting::LINK_PRESENSI] ?? null);
+            $action->handle($actor, AppSetting::LINK_ZOOM, $data[AppSetting::LINK_ZOOM] ?? null);
         } catch (ValidationException $e) {
             Notification::make()->danger()->title('Tidak dapat disimpan')->body(collect($e->errors())->flatten()->implode(' '))->send();
 

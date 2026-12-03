@@ -24,7 +24,9 @@ PHP 8.4 · Laravel 13 · Filament 5 · Livewire 4 · Tailwind 4.1+ (Vite) · Pos
 - Otorisasi: matriks statis `app/Support/Authorization/AccessConfig.php` + `ScopeResolver` + Policy (deny-by-default).
   Record di luar scope diselesaikan lewat query ber-scope (404), bukan disembunyikan di UI saja.
 - `audit_log` append-only (trigger PostgreSQL). Tabel riwayat juga append-only.
-- Dua panel: `/admin` (SA, AP, AC) dan `/mentor` (M). Satu tabel `users`.
+- Panel per role (TD-12 revisi 30 Nov 2026): `/superadmin` (SA), `/pusat` (AP, default), `/cabang` (AC), `/mentor` (M), `/sertifikat` (Admin Sertifikat, 1 Des 2026: hanya Pengelolaan Sertifikat, tanpa dasbor). Satu tabel `users`, satu login.
+  Panel admin memakai resource yang sama dari `app/Filament/Admin` (daftar eksplisit di `*PanelProvider`); jangan menduplikasi resource per panel.
+  `/admin/...` hanya pengalihan ke panel role pengguna.
 
 ## Lingkungan dev (Docker)
 
@@ -39,6 +41,10 @@ docker compose exec -u 1000:1000 app php artisan migrate:fresh --seed  # DB dev:
 npm run build                                                       # tema Filament (host)
 tests/e2e/run.sh                                                    # Playwright (reseed DB dev)
 ```
+
+DB kosong berisi akun saja (menghapus data): `php artisan migrate:fresh --seeder=AkunSeeder`.
+
+Status Pelatihan Awal diperbarui scheduler (service `scheduler` di `compose.yaml`); manual: `php artisan kegiatan:status-awal`.
 
 Server dev: `docker compose exec -d -u 1000:1000 -w /app/public app php -S 0.0.0.0:8000 /app/vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php`
 (jangan `artisan serve`: ia membaca `.env` dan membuang env container). Akun demo di `database/seeders/DemoSeeder.php`, password `password`.

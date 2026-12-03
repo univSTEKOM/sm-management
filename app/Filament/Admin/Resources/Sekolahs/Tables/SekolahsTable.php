@@ -5,12 +5,15 @@ namespace App\Filament\Admin\Resources\Sekolahs\Tables;
 use App\Domain\Master\Models\KabupatenKota;
 use App\Domain\Master\Models\KategoriPelatihan;
 use App\Domain\Sekolah\Models\Sekolah;
+use App\Domain\Sekolah\Support\KlasemenKategori;
+use App\Domain\Sertifikat\Enums\StatusProsesSertifikat;
 use App\Domain\Shared\Enums\Jenjang;
 use App\Domain\Shared\Enums\PosisiTahap;
 use App\Domain\Shared\Enums\Role;
 use App\Domain\Shared\Enums\StatusPelatihan;
 use App\Domain\Shared\Enums\StatusSertifikat;
 use App\Domain\Shared\Enums\Tahap;
+use App\Filament\Admin\Resources\Sekolahs\SekolahResource;
 use App\Filament\Support\ScopedOptions;
 use App\Models\User;
 use Filament\Actions\EditAction;
@@ -39,7 +42,7 @@ class SekolahsTable
                 TextColumn::make('no')->label('No')->rowIndex(),
                 TextColumn::make('nama')->label('Nama sekolah')->searchable()->sortable()->wrap()
                     ->description(fn (Sekolah $record) => $record->kabupatenKota->nama),
-                TextColumn::make('jenjang')->badge()->color(fn (Jenjang $state) => $state->color()),
+                TextColumn::make('jenjang')->badge()->color(fn (Jenjang $state) => $state->color())->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('cabang.nama')->label('Cabang')->toggleable(),
                 TextColumn::make('mou')->label('MOU')->badge()
                     ->state(fn (Sekolah $record) => $record->isMou() ? 'Sudah MOU' : 'Belum MOU')
@@ -58,7 +61,7 @@ class SekolahsTable
                 TextColumn::make('sertifikat_awal')->label('Sertifikat Awal')->badge()
                     ->state(fn (Sekolah $record) => $record->statusSertifikat(Tahap::Awal)->label())
                     ->color(fn (Sekolah $record) => $record->statusSertifikat(Tahap::Awal)->color()),
-                TextColumn::make('sertifikat_tl')->label('Sertifikat TL')->badge()
+                TextColumn::make('sertifikat_tl')->label('Sertifikat PSM')->badge()
                     ->state(fn (Sekolah $record) => $record->statusSertifikat(Tahap::TindakLanjut)->label())
                     ->color(fn (Sekolah $record) => $record->statusSertifikat(Tahap::TindakLanjut)->color()),
             ])
@@ -70,6 +73,7 @@ class SekolahsTable
                     ->label('Kabupaten/Kota')
                     ->options(fn () => KabupatenKota::query()->orderBy('nama')->pluck('nama', 'id')->all()),
                 SelectFilter::make('jenjang')
+                    ->hidden()
                     ->options(collect(Jenjang::cases())->mapWithKeys(fn (Jenjang $j) => [$j->value => $j->value])->all()),
                 SelectFilter::make('posisi_tahap')
                     ->label('Posisi tahap')
@@ -87,10 +91,11 @@ class SekolahsTable
                         ? $query->whereHas('penugasanAktif', fn (Builder $q) => $q->where('mentor_id', $data['value']))
                         : $query),
                 SelectFilter::make('kategori')
-                    ->label('Kategori pelatihan')
+                    ->label('Kelas program')
                     ->options(fn () => KategoriPelatihan::query()->orderBy('nama')->pluck('nama', 'id')->all())
                     ->query(fn (Builder $query, array $data) => filled($data['value'] ?? null)
-                        ? $query->whereHas('kategori', fn (Builder $q) => $q->whereKey($data['value']))
+                        ? $query->whereHas('programMantap', fn (Builder $q) => $q->where('kategori_id', $data['value'])
+                            ->whereIn('status', array_map(fn ($s) => $s->value, KlasemenKategori::STATUS_TERHITUNG)))
                         : $query),
                 TernaryFilter::make('mou')
                     ->label('MOU')
@@ -116,8 +121,13 @@ class SekolahsTable
                         [$tahap, $status] = explode(':', (string) $data['value'], 2);
                         $tahap = $tahap === 'awal' ? Tahap::Awal : Tahap::TindakLanjut;
 
-                        return $query->whereHas('sertifikat', fn (Builder $q) => $q->where('tahap', $tahap->value)
-                            ->when($status === StatusSertifikat::Tersedia->value, fn (Builder $q) => $q->whereNotNull('link'), fn (Builder $q) => $q->whereNull('link')));
+                        $tersedia = StatusProsesSertifikat::Tersedia->value;
+
+                        // Tersedia: every record of the stage is available; otherwise at least one is pending.
+                        return $status === StatusSertifikat::Tersedia->value
+                            ? $query->whereHas('sertifikat', fn (Builder $q) => $q->where('tahap', $tahap->value))
+                                ->whereDoesntHave('sertifikat', fn (Builder $q) => $q->where('tahap', $tahap->value)->where('status_proses', '<>', $tersedia))
+                            : $query->whereHas('sertifikat', fn (Builder $q) => $q->where('tahap', $tahap->value)->where('status_proses', '<>', $tersedia));
                     }),
                 TernaryFilter::make('arsip')
                     ->label('Arsip')
@@ -134,7 +144,7 @@ class SekolahsTable
                 ViewAction::make()->label('Detail'),
                 EditAction::make(),
             ])
-            ->recordUrl(fn (Sekolah $record) => route('filament.admin.resources.sekolah.view', $record))
+            ->recordUrl(fn (Sekolah $record) => SekolahResource::getUrl('view', ['record' => $record]))
             ->toolbarActions([]);
     }
 }

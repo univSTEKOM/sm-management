@@ -48,7 +48,12 @@ class Narahubung extends Model
     /** wa.me link; local numbers starting with 0 become +62. */
     public function waUrl(): string
     {
-        $digits = preg_replace('/\D+/', '', $this->nomor_wa) ?? '';
+        return self::waLink($this->nomor_wa);
+    }
+
+    public static function waLink(string $nomor): string
+    {
+        $digits = preg_replace('/\D+/', '', $nomor) ?? '';
 
         if (str_starts_with($digits, '0')) {
             $digits = '62'.substr($digits, 1);

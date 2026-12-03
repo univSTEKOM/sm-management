@@ -61,7 +61,7 @@ function idlePoll(object $test, string $snapshot): TestResponse
 }
 
 dataset('panels', [
-    'admin' => ['admin_pusat', '/admin'],
+    'admin' => ['admin_pusat', '/pusat'],
     'mentor' => ['mentor', '/mentor/kegiatan-saya'],
 ]);
 
@@ -98,11 +98,11 @@ test('IT-01/IT-07 pure polling past the limit ends the session on the server', f
 
 test('IT-02 activity before the limit keeps the session alive', function () {
     $user = User::factory()->adminPusat()->create();
-    $page = idleOpenPage($this, $user, '/admin');
+    $page = idleOpenPage($this, $user, '/pusat');
     $snapshot = LivewireHttp::snapshot($page->getContent(), DatabaseNotifications::class);
 
     $this->travel(59)->minutes();
-    $this->withCookie(config('session.cookie'), $this->sessionCookieValue)->get('/admin')->assertOk();
+    $this->withCookie(config('session.cookie'), $this->sessionCookieValue)->get('/pusat')->assertOk();
     $activityStamp = idleStamp();
 
     expect($activityStamp)->toBe(now()->getTimestamp());
@@ -126,7 +126,7 @@ test('IT-03 polling does not change the activity timestamp', function () {
 
 test('IT-04 a request mixing polling with a user call counts as activity', function () {
     $user = User::factory()->adminPusat()->create();
-    $page = idleOpenPage($this, $user, '/admin');
+    $page = idleOpenPage($this, $user, '/pusat');
     $snapshot = LivewireHttp::snapshot($page->getContent(), DatabaseNotifications::class);
 
     $this->travel(10)->minutes();
@@ -163,7 +163,7 @@ test('IT-06 idle logout is audited', function () {
 test('IT-08 submitting a form through Livewire counts as activity', function () {
     $user = User::factory()->adminPusat()->create();
     Cabang::factory()->create();
-    $page = idleOpenPage($this, $user, '/admin/sekolah/create');
+    $page = idleOpenPage($this, $user, '/pusat/sekolah/create');
     $snapshot = LivewireHttp::snapshot($page->getContent(), CreateSekolah::class);
 
     $this->travel(20)->minutes();
@@ -188,7 +188,7 @@ test('IT-09 mounting an action counts as activity', function () {
     expect(idleStamp())->toBe(now()->getTimestamp());
 });
 
-test('IT-10 mentor reschedule submission counts as activity', function () {
+test('IT-10 mentor report submission counts as activity', function () {
     $mentor = User::factory()->mentor()->create();
     $sekolah = Fixtures::sekolah(Cabang::factory()->create(), $mentor);
     $kegiatan = Fixtures::kegiatan($sekolah, $mentor);
@@ -197,23 +197,22 @@ test('IT-10 mentor reschedule submission counts as activity', function () {
 
     $this->travel(20)->minutes();
     $mounted = idleLivewire($this, [LivewireHttp::component($snapshot, [], [
-        LivewireHttp::call('mountAction', ['reschedule', ['kegiatan' => $kegiatan->id]]),
+        LivewireHttp::call('mountAction', ['report', ['kegiatan' => $kegiatan->id]]),
     ])])->assertOk();
 
     $this->travel(5)->minutes();
     idleLivewire($this, [LivewireHttp::component($mounted->json('components.0.snapshot'), [
-        'mountedActions.0.data.tanggal' => now()->addDays(10)->toDateString(),
-        'mountedActions.0.data.alasan' => 'Sekolah meminta perubahan',
+        'mountedActions.0.data.status' => 'sedang_berlangsung',
+        'mountedActions.0.data.catatan' => 'Sekolah sudah dihubungi',
     ], [LivewireHttp::call('callMountedAction')])])->assertOk();
 
     expect(idleStamp())->toBe(now()->getTimestamp())
-        ->and($kegiatan->fresh()->tanggal->toDateString())->toBe(now()->addDays(10)->toDateString())
-        ->and($kegiatan->riwayatJadwal()->count())->toBe(1);
+        ->and($kegiatan->fresh()->status->value)->toBe('sedang_berlangsung');
 });
 
 test('IT-11 table interaction (search update) counts as activity', function () {
     $user = User::factory()->adminPusat()->create();
-    $page = idleOpenPage($this, $user, '/admin/sekolah');
+    $page = idleOpenPage($this, $user, '/pusat/sekolah');
     $snapshot = LivewireHttp::snapshot($page->getContent(), ListSekolahs::class);
 
     $this->travel(20)->minutes();
@@ -235,7 +234,7 @@ test('IT-12 notification actions other than polling count as activity', function
 
 test('IT-13 repeated pure polling never refreshes the timestamp', function () {
     $user = User::factory()->adminPusat()->create();
-    $page = idleOpenPage($this, $user, '/admin');
+    $page = idleOpenPage($this, $user, '/pusat');
     $snapshot = LivewireHttp::snapshot($page->getContent(), DatabaseNotifications::class);
     $start = idleStamp();
 
@@ -266,7 +265,7 @@ describe('second panel', function () {
     });
 
     test('IT-03 (admin) polling does not change the activity timestamp', function () {
-        $page = idleOpenPage($this, User::factory()->adminPusat()->create(), '/admin');
+        $page = idleOpenPage($this, User::factory()->adminPusat()->create(), '/pusat');
         $snapshot = LivewireHttp::snapshot($page->getContent(), DatabaseNotifications::class);
         $before = idleStamp();
 
@@ -290,7 +289,7 @@ describe('second panel', function () {
     });
 
     test('IT-05 (admin) a refresh from a component outside the passive list counts as activity', function () {
-        $page = idleOpenPage($this, User::factory()->adminPusat()->create(), '/admin/sekolah');
+        $page = idleOpenPage($this, User::factory()->adminPusat()->create(), '/pusat/sekolah');
         $snapshot = LivewireHttp::snapshot($page->getContent(), ListSekolahs::class);
 
         $this->travel(10)->minutes();
@@ -301,7 +300,7 @@ describe('second panel', function () {
 
     test('IT-06 (admin) idle logout is audited', function () {
         $user = User::factory()->adminPusat()->create();
-        $page = idleOpenPage($this, $user, '/admin');
+        $page = idleOpenPage($this, $user, '/pusat');
         $snapshot = LivewireHttp::snapshot($page->getContent(), DatabaseNotifications::class);
 
         $this->travel(61)->minutes();
@@ -331,7 +330,7 @@ describe('second panel', function () {
     });
 
     test('IT-09 (admin) mounting an action counts as activity', function () {
-        $page = idleOpenPage($this, User::factory()->superadmin()->create(), '/admin/master/cabang');
+        $page = idleOpenPage($this, User::factory()->superadmin()->create(), '/superadmin/master/cabang');
         $snapshot = LivewireHttp::snapshot($page->getContent(), ManageCabangs::class);
 
         $this->travel(20)->minutes();
@@ -343,7 +342,7 @@ describe('second panel', function () {
     });
 
     test('IT-10 (admin) submitting a modal action counts as activity and saves', function () {
-        $page = idleOpenPage($this, User::factory()->superadmin()->create(), '/admin/master/cabang');
+        $page = idleOpenPage($this, User::factory()->superadmin()->create(), '/superadmin/master/cabang');
         $snapshot = LivewireHttp::snapshot($page->getContent(), ManageCabangs::class);
 
         $this->travel(20)->minutes();
@@ -380,7 +379,7 @@ describe('second panel', function () {
     });
 
     test('IT-12 (admin) notification actions other than polling count as activity', function () {
-        $page = idleOpenPage($this, User::factory()->adminPusat()->create(), '/admin');
+        $page = idleOpenPage($this, User::factory()->adminPusat()->create(), '/pusat');
         $snapshot = LivewireHttp::snapshot($page->getContent(), DatabaseNotifications::class);
 
         $this->travel(20)->minutes();

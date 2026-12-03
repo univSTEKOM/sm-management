@@ -27,15 +27,17 @@ final class AccountRules
 
     /**
      * cabang_id is required for Admin Cabang and optional (information only) for mentors (PRD 16.4).
+     * The role must be one the actor may hand out (AccountScope::assignableRoles).
      *
      * @return array<string, list<mixed>>
      */
-    public static function role(?User $current = null): array
+    public static function role(User $actor, ?User $current = null): array
     {
         $keepCabang = $current?->cabang_id;
+        $assignable = array_map(fn (Role $role) => $role->value, AccountScope::assignableRoles($actor));
 
         return [
-            'role' => ['required', Rule::enum(Role::class)],
+            'role' => ['required', Rule::enum(Role::class), Rule::in($assignable)],
             'cabang_id' => [
                 'nullable',
                 'integer',
@@ -47,6 +49,27 @@ final class AccountRules
     }
 
     /** @return list<mixed> */
+    /**
+     * The one class a mentor teaches (owner decision 2 Dec 2026). An inactive class already held stays valid.
+     *
+     * @return array<string, mixed>
+     */
+    public static function kelas(?User $current = null): array
+    {
+        $dipegang = $current?->kategori_id;
+
+        return [
+            'kategori_id' => ['nullable', 'integer', Rule::exists('kategori_pelatihan', 'id')
+                ->where(fn ($q) => $q->where('aktif', true)->when($dipegang, fn ($q, $id) => $q->orWhere('id', $id)))],
+        ];
+    }
+
+    /** Only mentors hold a class; any other role holds none. */
+    public static function kelasFor(Role $role, mixed $kategoriId): ?int
+    {
+        return $role === Role::Mentor && filled($kategoriId) ? (int) $kategoriId : null;
+    }
+
     public static function password(): array
     {
         return ['required', 'string', Password::min(8)];

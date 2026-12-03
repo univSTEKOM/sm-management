@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Gate;
  * Detail Sekolah (PRD 13.3, UI brief section "Detail Sekolah"). Activities of both stages
  * and the contacts are relation managers below these tabs. Report notes and certificate
  * links follow their own abilities (laporan.view_detail, sertifikat.open_link), so a mentor
- * who may see every school (A-01) still sees notes and links only for assigned schools.
+ * who reads every school still sees notes and links only for assigned schools.
  */
 class SekolahInfolist
 {
@@ -36,11 +36,12 @@ class SekolahInfolist
                         Tab::make('Ringkasan')->icon('heroicon-o-building-library')->schema([
                             Section::make('Identitas')->columns(3)->schema([
                                 TextEntry::make('nama'),
-                                TextEntry::make('jenjang')->badge()->color(fn (Jenjang $state) => $state->color()),
+                                TextEntry::make('jenjang')->badge()->color(fn (Jenjang $state) => $state->color())->hidden(),
                                 TextEntry::make('kabupatenKota.nama')->label('Kabupaten/Kota'),
                                 TextEntry::make('cabang.nama')->label('Cabang'),
                                 TextEntry::make('tanggal_mitra')->label('Tanggal mitra')->date('d M Y')->placeholder('-'),
-                                TextEntry::make('kategori.nama')->label('Kategori pelatihan')->badge()->color('gray')->placeholder('-'),
+                                TextEntry::make('kelas_program')->label('Kelas Program Sekolah Mantap')->badge()->color('gray')->placeholder('-')
+                                    ->state(fn (Sekolah $record) => $record->kelasProgramTerjadwal()),
                                 TextEntry::make('alamat')->columnSpanFull()->placeholder('-'),
                             ]),
                             Section::make('Status')->columns(3)->schema([
@@ -50,7 +51,7 @@ class SekolahInfolist
                                 TextEntry::make('posisi_tahap')->label('Posisi tahap')->badge()
                                     ->formatStateUsing(fn (PosisiTahap $state) => $state->label())
                                     ->color(fn (PosisiTahap $state) => $state->color()),
-                                TextEntry::make('progres_tl')->label('Progres Tindak Lanjut')
+                                TextEntry::make('progres_tl')->label('Progres Pelatihan Sekolah Mantap')
                                     ->state(fn (Sekolah $record) => $record->progresTl() ?? 'Belum ada sesi'),
                                 TextEntry::make('mou')->label('MOU')->badge()
                                     ->state(fn (Sekolah $record) => $record->isMou() ? 'Sudah MOU' : 'Belum MOU')
@@ -91,10 +92,15 @@ class SekolahInfolist
                             ->schema([
                                 RepeatableEntry::make('laporanRevisi')
                                     ->hiddenLabel()
+                                    // Per activity, not per school: a mentor assigned to one session must not read the
+                                    // notes of other mentors' sessions or of a programme they do not hold (R-01, PHASE_LOG 28 Nov).
+                                    ->state(fn (Sekolah $record) => $record->laporanRevisi()->with(['kegiatan.program', 'kegiatan.sekolah', 'penulis'])->get()
+                                        ->filter(fn ($revisi) => Gate::allows('viewDetail', $revisi->kegiatan))
+                                        ->values())
                                     ->placeholder('Belum ada catatan laporan.')
                                     ->columns(4)
                                     ->schema([
-                                        TextEntry::make('kegiatan.nama_sesi')->label('Kegiatan')
+                                        TextEntry::make('kegiatan_label')->label('Kegiatan')->state(fn ($record) => $record->kegiatan->labelSesi())
                                             ->helperText(fn ($record) => $record->kegiatan->tahap->label()),
                                         TextEntry::make('penulis.name')->label('Ditulis oleh'),
                                         TextEntry::make('created_at')->label('Tanggal')->dateTime('d M Y H:i'),

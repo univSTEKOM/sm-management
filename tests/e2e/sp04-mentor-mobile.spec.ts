@@ -22,23 +22,30 @@ test('Kegiatan Saya is usable on a 360px phone', async ({ page }) => {
     await loginAsMentor(page);
     await page.goto('/mentor/kegiatan-saya');
 
-    await expect(page.getByRole('heading', { name: 'Perlu Pembaruan' })).toBeVisible();
-    const cards = page.getByTestId('kartu-kegiatan');
-    await expect(cards).toHaveCount(3);
+    // Redesign 2 Dec 2026: Perlu Tindakan, an agenda with one entry per programme, then a compact history.
+    await expect(page.getByRole('heading', { name: 'Perlu Tindakan' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Agenda Hari Ini & Mendatang' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Riwayat Kegiatan' })).toBeVisible();
     expect(await hasNoHorizontalScroll(page)).toBe(true);
 
-    // Only assigned activities; another mentor's meeting link never appears.
-    await expect(page.getByText('SMKN 2 Surakarta')).toHaveCount(0);
+    // Another mentor's Sekolah Mantap session and meeting link never appear.
+    await expect(page.getByTestId('agenda-program').filter({ hasText: 'SMKN 2 Surakarta' })).toHaveCount(0);
     expect(await page.content()).not.toContain('rahasia-solo');
+    // Mentors report progress only; Admin Pusat changes schedules.
+    await expect(page.getByRole('button', { name: 'Jadwal Ulang' })).toHaveCount(0);
 
-    const firstCard = cards.first();
-    const statusButton = firstCard.getByRole('button', { name: 'Perbarui Status' });
-    const rescheduleButton = firstCard.getByRole('button', { name: 'Jadwal Ulang' });
-
-    for (const button of [statusButton, rescheduleButton]) {
-        const box = await button.boundingBox();
-        expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    // A required action, or else a session inside an expanded programme entry.
+    let row = page.getByTestId('tindakan-sesi').first();
+    if ((await page.getByTestId('tindakan-sesi').count()) === 0) {
+        const entry = page.getByTestId('agenda-program').first();
+        await entry.getByRole('button', { name: /Lihat Seluruh Sesi/ }).click();
+        row = entry.getByTestId('daftar-sesi').locator('li').filter({ has: page.getByRole('button', { name: 'Perbarui Status' }) }).first();
     }
+    const statusButton = row.getByRole('button', { name: 'Perbarui Status' });
+    await expect(statusButton).toBeVisible();
+    const box = await statusButton.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(await hasNoHorizontalScroll(page)).toBe(true);
 
     await page.screenshot({ path: 'storage/e2e/sp04-kegiatan-saya-360.png', fullPage: true });
 
@@ -57,24 +64,17 @@ test('Kegiatan Saya is usable on a 360px phone', async ({ page }) => {
     await modal.getByRole('button', { name: 'Simpan' }).click();
 
     await expect(page.getByText('Status kegiatan diperbarui')).toBeVisible();
-    await expect(firstCard.getByText('Sedang Berlangsung')).toBeVisible();
-});
 
-test('reschedule from the phone records the change', async ({ page }) => {
-    await loginAsMentor(page);
-    await page.goto('/mentor/kegiatan-saya');
+    // Initial training of every school has its own read-only page (1 Dec 2026).
+    await page.goto('/mentor/pelatihan-awal');
 
-    const card = page.getByTestId('kartu-kegiatan').filter({ hasText: 'Sesi 1' });
-    await card.getByRole('button', { name: 'Jadwal Ulang' }).click();
-
-    const modal = page.getByRole('dialog');
-    await expect(modal.getByText('Jadwal Ulang Kegiatan')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Pelatihan Awal', level: 1 })).toBeVisible();
+    await expect(page.getByText('Status diatur Admin Pusat')).toBeVisible();
+    // The demo initial training (2 days ago, not started) waits for Admin Pusat; the demo mentor executes it.
+    const row = page.getByTestId('baris-pelatihan-awal').filter({ hasText: 'SMAN 1 Semarang' });
+    await expect(row).toBeVisible();
+    await expect(row.getByText('Anda pelaksana')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Perbarui Status' })).toHaveCount(0);
     expect(await hasNoHorizontalScroll(page)).toBe(true);
-
-    await modal.getByLabel('Lokasi').fill('Ruang Aula');
-    await modal.getByLabel('Alasan perubahan').fill('Sekolah meminta pindah ruangan.');
-    await modal.getByRole('button', { name: 'Simpan' }).click();
-
-    await expect(page.getByText('Jadwal diperbarui')).toBeVisible();
-    await expect(card.getByText('Ruang Aula')).toBeVisible();
+    await page.screenshot({ path: 'storage/e2e/sp04-pelatihan-awal-360.png', fullPage: true });
 });

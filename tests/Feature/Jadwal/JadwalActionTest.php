@@ -38,8 +38,8 @@ beforeEach(function () {
     $this->mentorLain = User::factory()->mentor()->create();
     $this->sekolah = Fixtures::sekolah($this->cabangA, $this->mentor);
 
-    $this->jenis = JenisKegiatan::create(['nama' => 'Pelatihan']);
-    $this->online = MetodeKegiatan::create(['nama' => 'Online', 'butuh_tautan' => true]);
+    $this->jenis = JenisKegiatan::firstOrCreate(['nama' => 'Pelatihan']);
+    $this->online = MetodeKegiatan::firstOrCreate(['nama' => 'Online'], ['butuh_tautan' => true]);
     $this->offline = MetodeKegiatan::create(['nama' => 'Offline', 'butuh_lokasi' => true]);
     AppSetting::create(['key' => AppSetting::LOKASI_KAMPUS_PUSAT, 'value' => 'Kampus Pusat, Semarang']);
 
@@ -69,15 +69,15 @@ beforeEach(function () {
 
 describe('initial training (FR-JDA, BR-AWL)', function () {
     test('AC-JDA-01 admin creates a complete schedule as Belum Dimulai, audited, offline at the central campus', function () {
-        $kegiatan = app(CreateJadwalAwal::class)->handle($this->acA, $this->sekolah, ($this->awalInput)(['keterangan' => 'Bawa laptop']));
+        $kegiatan = app(CreateJadwalAwal::class)->handle($this->ap, $this->sekolah, ($this->awalInput)(['keterangan' => 'Bawa laptop']));
 
         expect($kegiatan->status)->toBe(StatusKegiatan::BelumDimulai)
             ->and($kegiatan->tahap)->toBe(Tahap::Awal)
             ->and($kegiatan->urutan)->toBe(1)
             ->and($kegiatan->mentor_pelaksana_id)->toBe($this->mentor->id)
             ->and($kegiatan->pelaksana_ditunjuk_khusus)->toBeFalse()
-            ->and($kegiatan->created_by)->toBe($this->acA->id)
-            ->and(AuditLog::where('aksi', 'kegiatan.create')->sole()->user_id)->toBe($this->acA->id);
+            ->and($kegiatan->created_by)->toBe($this->ap->id)
+            ->and(AuditLog::where('aksi', 'kegiatan.create')->sole()->user_id)->toBe($this->ap->id);
     });
 
     test('AC-JDA-04 method is fixed to Offline and the location to the central campus, with an optional room', function () {
@@ -124,7 +124,8 @@ describe('initial training (FR-JDA, BR-AWL)', function () {
     });
 
     test('required fields are enforced', function () {
-        foreach (['tanggal', 'waktu_mulai', 'waktu_selesai', 'jenis_kegiatan_id'] as $field) {
+        // The activity type is no longer an input: it defaults to "Pelatihan" (PD-19, 2 Dec 2026).
+        foreach (['tanggal', 'waktu_mulai', 'waktu_selesai'] as $field) {
             $input = ($this->awalInput)();
             unset($input[$field]);
 
@@ -138,16 +139,23 @@ describe('initial training (FR-JDA, BR-AWL)', function () {
         expect(Kegiatan::count())->toBe(0);
     });
 
-    test('mentors cannot create the initial training', function () {
-        expect(fn () => app(CreateJadwalAwal::class)->handle($this->mentor, $this->sekolah, ($this->awalInput)()))
-            ->toThrow(AuthorizationException::class);
+    test('mentors and admin cabang cannot create the initial training, also for their own school', function () {
+        foreach ([$this->mentor, $this->acA] as $user) {
+            expect(fn () => app(CreateJadwalAwal::class)->handle($user, $this->sekolah, ($this->awalInput)()))
+                ->toThrow(AuthorizationException::class);
+        }
+
+        expect(Kegiatan::count())->toBe(0);
     });
 
-    test('a school without a responsible mentor cannot be scheduled (PRD 13.4 recommendation)', function () {
+    test('the initial training needs no mentor assigned to the school', function () {
         $tanpaMentor = Fixtures::sekolah($this->cabangA);
 
-        expect(fn () => app(CreateJadwalAwal::class)->handle($this->ap, $tanpaMentor, ($this->awalInput)()))
-            ->toThrow(ValidationException::class, 'mentor penanggung jawab');
+        $kegiatan = app(CreateJadwalAwal::class)->handle($this->ap, $tanpaMentor, ($this->awalInput)());
+
+        expect($kegiatan->mentor_pelaksana_id)->toBeNull()
+            ->and($kegiatan->pelaksana_ditunjuk_khusus)->toBeFalse()
+            ->and($this->acA->notifications()->count())->toBe(1);
     });
 
     test('an archived school cannot be scheduled', function () {
@@ -173,11 +181,11 @@ describe('initial training (FR-JDA, BR-AWL)', function () {
     });
 
     test('the executor, Admin Pusat and the branch admin are notified of a new schedule, the actor and other branches are not', function () {
-        app(CreateJadwalAwal::class)->handle($this->acA, $this->sekolah, ($this->awalInput)());
+        app(CreateJadwalAwal::class)->handle($this->sa, $this->sekolah, ($this->awalInput)());
 
         expect($this->mentor->notifications()->count())->toBe(1)
             ->and($this->ap->notifications()->count())->toBe(1)
-            ->and($this->acA->notifications()->count())->toBe(0)
+            ->and($this->acA->notifications()->count())->toBe(1)
             ->and($this->acB->notifications()->count())->toBe(0)
             ->and($this->mentorLain->notifications()->count())->toBe(0);
     });
@@ -243,7 +251,7 @@ describe('follow-up sessions (FR-JTL, BR-TL)', function () {
         $sekolah = ($this->mitra)();
         $sesi = app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)());
 
-        app(UpdateKegiatanDetail::class)->handle($this->acA, $sesi, ['nama_sesi' => 'Workshop Offline'], $sesi->version);
+        app(UpdateKegiatanDetail::class)->handle($this->ap, $sesi, ['nama_sesi' => 'Workshop Offline'], $sesi->version);
 
         $fresh = $sesi->fresh();
         expect($fresh->nama_sesi)->toBe('Workshop Offline')
@@ -260,16 +268,17 @@ describe('follow-up sessions (FR-JTL, BR-TL)', function () {
         expect(fn () => app(UpdateKegiatanDetail::class)->handle($this->ap, $sesi, ['nama_sesi' => ' ']))->toThrow(ValidationException::class);
     });
 
-    test('AC-JTL-09 offline needs a location and online needs a meeting link', function () {
+    test('AC-JTL-09 location and meeting link are optional for follow-up sessions; a given link must be valid', function () {
         $sekolah = ($this->mitra)();
 
-        expect(fn () => app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)(['metode_id' => $this->offline->id, 'tautan_pertemuan' => null])))
-            ->toThrow(ValidationException::class, 'Lokasi wajib');
-        expect(fn () => app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)(['tautan_pertemuan' => null])))
-            ->toThrow(ValidationException::class, 'Tautan pertemuan wajib');
+        $offline = app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)(['metode_id' => $this->offline->id, 'tautan_pertemuan' => null]));
+        $online = app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)(['tautan_pertemuan' => null]));
+
+        expect($offline->lokasi)->toBeNull()
+            ->and($online->tautan_pertemuan)->toBeNull();
         expect(fn () => app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)(['tautan_pertemuan' => 'bukan url'])))
             ->toThrow(ValidationException::class);
-        expect(Kegiatan::where('tahap', 'tindak_lanjut')->count())->toBe(0);
+        expect(Kegiatan::where('tahap', 'tindak_lanjut')->count())->toBe(2);
     });
 
     test('an online session does not keep a stray location and vice versa', function () {
@@ -283,28 +292,29 @@ describe('follow-up sessions (FR-JTL, BR-TL)', function () {
             ->and($offline->lokasi)->toBe('SMAN 1');
     });
 
-    test('AC-JTL-10 the responsible mentor adds a session; Admin Pusat and the branch admin are notified and it is audited', function () {
+    test('AC-JTL-10 Admin Pusat adds a session; the responsible mentor and the branch admin are notified and it is audited', function () {
         $sekolah = ($this->mitra)();
 
-        $sesi = app(CreateSesiTindakLanjut::class)->handle($this->mentor, $sekolah, ($this->tlInput)());
+        $sesi = app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)());
 
         expect($sesi->mentor_pelaksana_id)->toBe($this->mentor->id)
-            ->and($sesi->created_by)->toBe($this->mentor->id)
-            ->and($this->ap->notifications()->count())->toBe(1)
+            ->and($sesi->created_by)->toBe($this->ap->id)
+            ->and($this->mentor->notifications()->count())->toBe(1)
             ->and($this->acA->notifications()->count())->toBe(1)
             ->and($this->acB->notifications()->count())->toBe(0)
-            ->and($this->mentor->notifications()->count())->toBe(0)
-            ->and(AuditLog::where('aksi', 'kegiatan.create')->where('role_saat_aksi', 'mentor')->exists())->toBeTrue();
+            ->and($this->ap->notifications()->count())->toBe(0)
+            ->and(AuditLog::where('aksi', 'kegiatan.create')->where('role_saat_aksi', 'admin_pusat')->exists())->toBeTrue();
     });
 
-    test('BR-ACT-12 a mentor who is not responsible for the school cannot add sessions, nor can an out-of-scope admin', function () {
+    test('only Superadmin and Admin Pusat add sessions: mentors and branch admins are refused', function () {
         $sekolah = ($this->mitra)();
 
-        expect(fn () => app(CreateSesiTindakLanjut::class)->handle($this->mentorLain, $sekolah, ($this->tlInput)()))->toThrow(AuthorizationException::class);
-        expect(fn () => app(CreateSesiTindakLanjut::class)->handle($this->acB, $sekolah, ($this->tlInput)()))->toThrow(AuthorizationException::class);
+        foreach ([$this->mentor, $this->mentorLain, $this->acA, $this->acB] as $user) {
+            expect(fn () => app(CreateSesiTindakLanjut::class)->handle($user, $sekolah, ($this->tlInput)()))->toThrow(AuthorizationException::class);
+        }
     });
 
-    test('BR-TL-10 / AC-JTL-13 once the last session is set a mentor cannot add sessions but Admin Pusat can', function () {
+    test('BR-TL-10 / AC-JTL-13 once the last session is set only Admin Pusat (and Superadmin, full access) adds sessions', function () {
         $sekolah = ($this->mitra)();
         $sesi = app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)());
         $sesi->forceFill(['is_sesi_terakhir' => true])->save();
@@ -312,15 +322,16 @@ describe('follow-up sessions (FR-JTL, BR-TL)', function () {
         expect(fn () => app(CreateSesiTindakLanjut::class)->handle($this->mentor, $sekolah, ($this->tlInput)()))->toThrow(AuthorizationException::class);
         expect(fn () => app(CreateSesiTindakLanjut::class)->handle($this->acA, $sekolah, ($this->tlInput)()))->toThrow(AuthorizationException::class);
 
-        expect(app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)())->urutan)->toBe(2);
+        expect(app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)())->urutan)->toBe(2)
+            ->and(app(CreateSesiTindakLanjut::class)->handle($this->sa, $sekolah, ($this->tlInput)())->urutan)->toBe(3);
     });
 
-    test('BR-TL-12 a cancelled last session no longer blocks the mentor', function () {
+    test('BR-TL-12 a cancelled last session no longer blocks new sessions', function () {
         $sekolah = ($this->mitra)();
         $sesi = app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)());
         $sesi->forceFill(['is_sesi_terakhir' => true, 'status' => StatusKegiatan::Dibatalkan])->save();
 
-        expect(app(CreateSesiTindakLanjut::class)->handle($this->mentor, $sekolah, ($this->tlInput)())->urutan)->toBe(2);
+        expect(app(CreateSesiTindakLanjut::class)->handle($this->sa, $sekolah, ($this->tlInput)())->urutan)->toBe(2);
     });
 
     test('a finished series must be reopened before sessions are added', function () {
@@ -387,31 +398,34 @@ describe('executor, schedule history and school status', function () {
         expect(fn () => app(AssignPelaksanaKegiatan::class)->handle($this->ap, $sesi, $this->mentorLain->id))->toThrow(AuthorizationException::class);
     });
 
-    test('BR-ACT-06 / AC-JTL-08 the mentor reschedules a created session, history keeps the old version, admins are notified', function () {
+    test('BR-ACT-06 / AC-JTL-08 Admin Pusat reschedules a created session, history keeps the old version, admins are notified', function () {
         $sekolah = ($this->mitra)();
         $sesi = app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)());
         $lama = $sesi->tanggal->toDateString();
         $baru = now()->addWeeks(5)->toDateString();
 
-        app(RescheduleKegiatan::class)->handle($this->mentor, $sesi, ['tanggal' => $baru], 'Sekolah ujian', $sesi->version);
+        app(RescheduleKegiatan::class)->handle($this->ap, $sesi, ['tanggal' => $baru], 'Sekolah ujian', $sesi->version);
 
         $riwayat = $sesi->fresh()->riwayatJadwal()->sole();
         expect($riwayat->sebelum['tanggal'])->toBe($lama)
             ->and($riwayat->sesudah['tanggal'])->toBe($baru)
-            ->and($riwayat->diubah_oleh)->toBe($this->mentor->id)
-            ->and($this->ap->notifications()->where('data->title', 'Jadwal diubah')->count())->toBe(1)
+            ->and($riwayat->diubah_oleh)->toBe($this->ap->id)
+            ->and($this->ap->notifications()->where('data->title', 'Jadwal diubah')->count())->toBe(0)
+            ->and($this->mentor->notifications()->where('data->title', 'Jadwal diubah')->count())->toBe(1)
             ->and($this->acA->notifications()->where('data->title', 'Jadwal diubah')->count())->toBe(1)
             ->and($this->acB->notifications()->where('data->title', 'Jadwal diubah')->count())->toBe(0);
     });
 
-    test('an admin rescheduling notifies the executing mentor', function () {
+    test('a mentor cannot reschedule, even their own activity; nor can the branch admin', function () {
         $sekolah = ($this->mitra)();
         $sesi = app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)());
 
-        app(RescheduleKegiatan::class)->handle($this->acA, $sesi, ['waktu_mulai' => '14:00', 'waktu_selesai' => '16:00'], 'Permintaan sekolah');
+        foreach ([$this->mentor, $this->acA] as $user) {
+            expect(fn () => app(RescheduleKegiatan::class)->handle($user, $sesi, ['tanggal' => now()->addMonth()->toDateString()], 'x'))
+                ->toThrow(AuthorizationException::class);
+        }
 
-        expect($this->mentor->notifications()->where('data->title', 'Jadwal diubah')->count())->toBe(1)
-            ->and($this->acA->notifications()->where('data->title', 'Jadwal diubah')->count())->toBe(0);
+        expect($sesi->fresh()->version)->toBe(1);
     });
 
     test('a mentor who is neither responsible nor executing cannot reschedule (scope)', function () {

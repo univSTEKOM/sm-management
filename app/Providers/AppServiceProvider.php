@@ -2,21 +2,30 @@
 
 namespace App\Providers;
 
+use App\Domain\Audit\Models\AuditLog;
 use App\Domain\Jadwal\Models\Kegiatan;
 use App\Domain\Master\Models\AppSetting;
 use App\Domain\Master\Support\MasterRegistry;
+use App\Domain\Program\Models\ProgramMantap;
 use App\Domain\Sekolah\Models\NarahubungUsulan;
 use App\Domain\Sekolah\Models\Sekolah;
+use App\Domain\Sertifikat\Models\Sertifikat;
 use App\Http\Middleware\EnforceIdleTimeout;
 use App\Listeners\SendSekolahNotifications;
+use App\Listeners\SendSertifikatNotifications;
 use App\Models\User;
 use App\Policies\AppSettingPolicy;
+use App\Policies\AuditLogPolicy;
 use App\Policies\KegiatanPolicy;
 use App\Policies\MasterDataPolicy;
 use App\Policies\NarahubungUsulanPolicy;
+use App\Policies\ProgramMantapPolicy;
 use App\Policies\SekolahPolicy;
+use App\Policies\SertifikatPolicy;
 use App\Policies\UserPolicy;
 use App\Support\Audit\AuditWriter;
+use Filament\Forms\Components\Select;
+use Filament\Tables\Filters\SelectFilter;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
@@ -42,14 +51,22 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(NarahubungUsulan::class, NarahubungUsulanPolicy::class);
         Gate::policy(Sekolah::class, SekolahPolicy::class);
         Gate::policy(Kegiatan::class, KegiatanPolicy::class);
+        Gate::policy(ProgramMantap::class, ProgramMantapPolicy::class);
         Gate::policy(User::class, UserPolicy::class);
         Gate::policy(AppSetting::class, AppSettingPolicy::class);
+        Gate::policy(AuditLog::class, AuditLogPolicy::class);
+        Gate::policy(Sertifikat::class, SertifikatPolicy::class);
 
         foreach (MasterRegistry::types() as $masterType) {
             Gate::policy($masterType, MasterDataPolicy::class);
         }
 
         Event::subscribe(SendSekolahNotifications::class);
+        Event::subscribe(SendSertifikatNotifications::class);
+
+        // Every dropdown uses Filament's own control instead of the browser's (also covers TernaryFilter).
+        Select::configureUsing(fn (Select $select) => $select->native(false));
+        SelectFilter::configureUsing(fn (SelectFilter $filter) => $filter->native(false));
 
         $this->registerAuthAudit();
     }

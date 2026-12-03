@@ -57,8 +57,8 @@ test('the CSS tokens mirror the PHP palette (no drift)', function () {
     }
 });
 
-test('both panels use the brand primary (shade 600 is the primary red) and the slate neutral scale', function () {
-    foreach (['admin', 'mentor'] as $id) {
+test('every panel uses the brand primary (shade 600 is the primary red) and the slate neutral scale', function () {
+    foreach (['superadmin', 'pusat', 'cabang', 'mentor'] as $id) {
         $colors = Filament::getPanel($id)->getColors();
 
         expect($colors['primary'])->toBe(BrandPalette::primary())

@@ -5,7 +5,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
  * approves it from the proposal queue (AC-SCH-22) and the contact appears on the school.
  */
 
-async function login(page: Page, panel: 'admin' | 'mentor', email: string): Promise<void> {
+async function login(page: Page, panel: 'superadmin' | 'pusat' | 'cabang' | 'mentor', email: string): Promise<void> {
     await page.goto(`/${panel}/login`);
     await page.getByRole('textbox', { name: 'Alamat email' }).fill(email);
     await page.getByRole('textbox', { name: 'Kata sandi' }).fill('password');
@@ -41,8 +41,8 @@ test('mentor proposes a contact, admin pusat approves it', async ({ browser }) =
 
     // Admin Pusat: proposal queue shows it; approve.
     const admin = await newPage(browser);
-    await login(admin, 'admin', 'pusat@demo.test');
-    await admin.goto('/admin/usulan-narahubung');
+    await login(admin, 'pusat', 'pusat@demo.test');
+    await admin.goto('/pusat/usulan-narahubung');
     const row = admin.getByRole('row').filter({ hasText: kontak });
     await expect(row).toBeVisible();
     await row.getByRole('button', { name: 'Setujui' }).click();
@@ -51,7 +51,7 @@ test('mentor proposes a contact, admin pusat approves it', async ({ browser }) =
     await expect(admin.getByRole('row').filter({ hasText: kontak })).toHaveCount(0, { timeout: 30_000 });
 
     // The contact is now on the school detail page.
-    await admin.goto('/admin/sekolah');
+    await admin.goto('/pusat/sekolah');
     await admin.getByRole('link', { name: 'SMAN 1 Semarang' }).first().click();
     // Relation managers load lazily once scrolled into view.
     await admin.getByRole('tabpanel', { name: 'Narahubung' }).scrollIntoViewIfNeeded();

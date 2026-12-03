@@ -11,7 +11,7 @@ enum Tahap: string
     {
         return match ($this) {
             self::Awal => 'Pelatihan Awal',
-            self::TindakLanjut => 'Tindak Lanjut',
+            self::TindakLanjut => 'Pelatihan Sekolah Mantap',
         };
     }
 

@@ -9,6 +9,8 @@ use App\Domain\Master\Models\KabupatenKota;
 use App\Domain\Master\Models\KategoriPelatihan;
 use App\Domain\Master\Models\MetodeKegiatan;
 use App\Domain\Mentor\Models\PenugasanMentor;
+use App\Domain\Program\Enums\StatusProgram;
+use App\Domain\Program\Models\ProgramMantap;
 use App\Domain\Sekolah\Models\Narahubung;
 use App\Domain\Sekolah\Models\Sekolah;
 use App\Domain\Sekolah\Support\NamaSekolahNormalizer;
@@ -44,6 +46,7 @@ class DemoSeeder extends Seeder
         $this->user('cabang.solo@demo.test', 'Admin Cabang Surakarta', Role::AdminCabang, $solo);
         $mentor = $this->user('mentor@demo.test', 'Mentor Demo', Role::Mentor);
         $mentorLain = $this->user('mentor2@demo.test', 'Mentor Lain', Role::Mentor);
+        $this->user('sertifikat@demo.test', 'Admin Sertifikat Demo', Role::AdminSertifikat);
 
         $online = MetodeKegiatan::where('nama', 'Online')->firstOrFail();
         $offline = MetodeKegiatan::where('nama', 'Offline')->firstOrFail();
@@ -95,6 +98,13 @@ class DemoSeeder extends Seeder
         foreach ($mitra as [$sekolah, $pelaksana, $kategoriIds]) {
             $this->kegiatan($sekolah, $pelaksana, $sa, Tahap::Awal, 1, 'Pelatihan Awal', $offline, $pelatihan, today()->subDays(120), StatusKegiatan::Selesai, ['lokasi' => 'Kampus Pusat']);
             $sekolah->kategori()->syncWithoutDetaching($kategoriIds);
+            // The klasemen counts scheduled programme classes (owner decision 2 Dec 2026).
+            foreach ($kategoriIds as $kategoriId) {
+                ProgramMantap::firstOrCreate(['sekolah_id' => $sekolah->id, 'kategori_id' => $kategoriId], [
+                    'mentor_id' => $pelaksana->id, 'status' => StatusProgram::Selesai->value, 'jumlah_sesi' => 1,
+                    'bersedia' => true, 'hasil_koordinasi' => 'bersedia', 'created_by' => $sa->id,
+                ]);
+            }
             ProgressRecalculator::forSekolah($sekolah);
         }
 

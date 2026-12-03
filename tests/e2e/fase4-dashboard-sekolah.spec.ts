@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 /* Dashboard Sekolah Mitra: section order, one row per school, search, sticky header, detail link. */
 
-async function login(page: Page, panel: 'admin' | 'mentor', email: string): Promise<void> {
+async function login(page: Page, panel: 'superadmin' | 'pusat' | 'cabang' | 'mentor', email: string): Promise<void> {
     await page.goto(`/${panel}/login`);
     await page.getByRole('textbox', { name: 'Alamat email' }).fill(email);
     await page.getByRole('textbox', { name: 'Kata sandi' }).fill('password');
@@ -15,8 +15,8 @@ const noHorizontalScroll = (page: Page) => page.evaluate(() => document.document
 test.describe('desktop', () => {
     test('Admin Pusat: header, statistics, klasemen, then the table; search and detail work', async ({ page }) => {
         test.setTimeout(240_000);
-        await login(page, 'admin', 'pusat@demo.test');
-        await page.goto('/admin');
+        await login(page, 'pusat', 'pusat@demo.test');
+        await page.goto('/pusat');
 
         await expect(page.getByRole('heading', { name: 'Dashboard Sekolah Mitra' })).toBeVisible({ timeout: 60_000 });
         const klasemen = page.getByRole('heading', { name: 'Klasemen Kategori Pelatihan' });
@@ -42,13 +42,13 @@ test.describe('desktop', () => {
 
         await page.screenshot({ path: 'storage/e2e/dashboard-sekolah-desktop.png', fullPage: true });
         await page.getByRole('row').filter({ hasText: 'SMAN 1 Surakarta' }).getByRole('link', { name: 'Detail' }).click();
-        await expect(page).toHaveURL(/\/admin\/sekolah\/\d+/);
+        await expect(page).toHaveURL(/\/pusat\/sekolah\/\d+/);
     });
 
     test('table header stays visible while the table body scrolls', async ({ page }) => {
         test.setTimeout(240_000);
-        await login(page, 'admin', 'pusat@demo.test');
-        await page.goto('/admin');
+        await login(page, 'pusat', 'pusat@demo.test');
+        await page.goto('/pusat');
         const th = page.getByRole('columnheader', { name: 'Nama sekolah' });
         await expect(th).toBeVisible({ timeout: 60_000 });
         expect(await th.evaluate((el) => getComputedStyle(el).position)).toBe('sticky');

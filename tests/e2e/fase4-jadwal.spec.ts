@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
  * SMKN 2 Surakarta has no initial training in the demo data.
  */
 
-async function login(page: Page, panel: 'admin' | 'mentor', email: string): Promise<void> {
+async function login(page: Page, panel: 'superadmin' | 'pusat' | 'cabang' | 'mentor', email: string): Promise<void> {
     await page.goto(`/${panel}/login`);
     await page.getByRole('textbox', { name: 'Alamat email' }).fill(email);
     await page.getByRole('textbox', { name: 'Kata sandi' }).fill('password');
@@ -16,9 +16,9 @@ async function login(page: Page, panel: 'admin' | 'mentor', email: string): Prom
 
 test('admin pusat schedules an initial training and sees it in the cross-school schedule', async ({ page }) => {
     test.setTimeout(180_000);
-    await login(page, 'admin', 'pusat@demo.test');
+    await login(page, 'pusat', 'pusat@demo.test');
 
-    await page.goto('/admin/sekolah');
+    await page.goto('/pusat/sekolah');
     await page.getByRole('link', { name: 'SMKN 2 Surakarta' }).first().click();
 
     // The relation manager tabs start on Narahubung; each manager loads lazily when shown.
@@ -42,7 +42,7 @@ test('admin pusat schedules an initial training and sees it in the cross-school 
     await expect(page.getByLabel('Tanggal')).toHaveCount(0, { timeout: 30_000 });
 
     // Cross-school schedule: the new activity is in the Pelatihan Awal tab and has no actions.
-    await page.goto('/admin/jadwal');
+    await page.goto('/pusat/jadwal');
     // The list tabs are a button group; Pelatihan Awal is the first and selected by default.
     await expect(page.getByRole('button', { name: 'Pelatihan Awal' })).toHaveAttribute('aria-pressed', 'true');
     const row = page.getByRole('row').filter({ hasText: 'SMKN 2 Surakarta' });

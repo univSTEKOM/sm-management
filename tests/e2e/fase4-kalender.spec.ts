@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
  *  - SMKN 2 Surakarta (Cabang Surakarta, Mentor Lain): Sesi 1 +4
  */
 
-async function login(page: Page, panel: 'admin' | 'mentor', email: string): Promise<void> {
+async function login(page: Page, panel: 'superadmin' | 'pusat' | 'cabang' | 'mentor', email: string): Promise<void> {
     await page.goto(`/${panel}/login`);
     await page.getByRole('textbox', { name: 'Alamat email' }).fill(email);
     await page.getByRole('textbox', { name: 'Kata sandi' }).fill('password');
@@ -22,10 +22,19 @@ function watchErrors(page: Page): string[] {
     return errors;
 }
 
-async function openCalendar(page: Page, panel: 'admin' | 'mentor'): Promise<void> {
+async function openCalendar(page: Page, panel: 'superadmin' | 'pusat' | 'cabang' | 'mentor'): Promise<void> {
     await page.goto(`/${panel}/kalender-jadwal`);
     await page.locator('.fc').first().waitFor({ timeout: 90_000 });
     await page.locator('[data-kegiatan-id]').first().waitFor({ timeout: 90_000 });
+}
+
+async function pilih(page: Page, filter: string, option: string): Promise<void> {
+    await page.getByTestId(`filter-${filter}`).locator('.fi-select-input-btn').click();
+    await page.getByRole('option', { name: option, exact: true }).click();
+}
+
+async function kosongkan(page: Page, filter: string): Promise<void> {
+    await page.getByTestId(`filter-${filter}`).locator('.fi-select-input-value-remove-btn').click();
 }
 
 const noHorizontalScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
@@ -34,8 +43,8 @@ test.describe('desktop', () => {
     test('Admin Pusat: month, week and agenda views, event content, detail on click, filters', async ({ page }) => {
         test.setTimeout(240_000);
         const errors = watchErrors(page);
-        await login(page, 'admin', 'pusat@demo.test');
-        await openCalendar(page, 'admin');
+        await login(page, 'pusat', 'pusat@demo.test');
+        await openCalendar(page, 'pusat');
 
         // Month view (default): all four demo events, colour by stage, status spelled out.
         await expect(page.locator('.fc .fc-dayGridMonth-view, .fc-daygrid').first()).toBeVisible();
@@ -74,19 +83,19 @@ test.describe('desktop', () => {
         await expect(detail).toHaveCount(0);
 
         // Filters: stage, mentor, status, branch.
-        await page.getByLabel('Filter jenis').selectOption('awal');
+        await pilih(page, 'tahap', 'Pelatihan Awal');
         await expect(page.locator('[data-kegiatan-id]')).toHaveCount(1, { timeout: 60_000 });
         await expect(page.locator('[data-kegiatan-id]').first()).toContainText('Pelatihan Awal');
-        await page.getByLabel('Filter jenis').selectOption('');
+        await kosongkan(page, 'tahap');
         await expect(page.locator('[data-kegiatan-id]')).toHaveCount(4, { timeout: 60_000 });
 
-        await page.getByLabel('Filter mentor').selectOption({ label: 'Mentor Lain' });
+        await pilih(page, 'mentor', 'Mentor Lain');
         await expect(page.locator('[data-kegiatan-id]')).toHaveCount(1, { timeout: 60_000 });
-        await page.getByLabel('Filter mentor').selectOption('');
+        await kosongkan(page, 'mentor');
 
-        await page.getByLabel('Filter cabang').selectOption({ label: 'Cabang Semarang' });
+        await pilih(page, 'cabang', 'Cabang Semarang');
         await expect(page.locator('[data-kegiatan-id]')).toHaveCount(3, { timeout: 60_000 });
-        await page.getByLabel('Filter status').selectOption('selesai');
+        await pilih(page, 'status', 'Selesai');
         await expect(page.locator('[data-kegiatan-id]')).toHaveCount(0, { timeout: 60_000 });
 
         expect(errors).toEqual([]);
@@ -94,42 +103,24 @@ test.describe('desktop', () => {
 
     test('Admin Cabang sees only its own branch and has no branch filter', async ({ page }) => {
         test.setTimeout(240_000);
-        await login(page, 'admin', 'cabang.semarang@demo.test');
-        await openCalendar(page, 'admin');
+        await login(page, 'cabang', 'cabang.semarang@demo.test');
+        await openCalendar(page, 'cabang');
 
         await expect(page.locator('[data-kegiatan-id]').filter({ hasText: 'SMAN 1 Semarang' })).toHaveCount(3);
         await expect(page.locator('[data-kegiatan-id]').filter({ hasText: 'SMKN 2 Surakarta' })).toHaveCount(0);
-        await expect(page.getByLabel('Filter cabang')).toHaveCount(0);
+        await expect(page.getByTestId('filter-cabang')).toHaveCount(0);
     });
 
-    test('mentor: own activity is rescheduled from the calendar and the change shows immediately', async ({ page }) => {
+    test('mentor: the calendar is read-only, also for own activities', async ({ page }) => {
         test.setTimeout(240_000);
         const errors = watchErrors(page);
         await login(page, 'mentor', 'mentor@demo.test');
         await openCalendar(page, 'mentor');
 
-        // Cross-school view: the other mentor's activity is visible but read-only.
-        const lain = page.locator('[data-kegiatan-id]').filter({ hasText: 'SMKN 2 Surakarta' }).first();
-        await lain.click();
+        const own = page.locator('[data-kegiatan-id]').filter({ hasText: 'SMAN 1 Semarang' }).first();
+        await own.click();
         await expect(page.getByTestId('kalender-detail')).toBeVisible({ timeout: 60_000 });
         await expect(page.getByRole('button', { name: 'Jadwal Ulang' })).toHaveCount(0);
-        await page.getByRole('dialog').getByRole('button', { name: 'Tutup' }).last().click();
-
-        // Own activity: Jadwal Ulang goes through RescheduleKegiatan (reason is mandatory).
-        const sesi = page.locator('[data-kegiatan-id]').filter({ hasText: 'SMAN 1 Semarang' }).filter({ hasText: 'Tindak Lanjut' }).first();
-        const id = await sesi.getAttribute('data-kegiatan-id');
-        await sesi.click();
-        await expect(page.getByTestId('kalender-detail')).toBeVisible({ timeout: 60_000 });
-        await page.getByRole('button', { name: 'Jadwal Ulang' }).click();
-        await expect(page.getByText('Jadwal Ulang Kegiatan')).toBeVisible({ timeout: 60_000 });
-        await page.getByLabel('Mulai').fill('10:00');
-        await page.getByLabel('Selesai').fill('12:00');
-        await page.getByLabel('Alasan perubahan').fill('Sekolah ujian di jam pertama.');
-        await page.getByRole('button', { name: 'Simpan' }).click();
-
-        const moved = page.locator(`[data-kegiatan-id="${id}"]`);
-        await expect(moved).toContainText(/10[.:]00/, { timeout: 60_000 });
-        await expect(moved).toContainText(/12[.:]00/);
         expect(errors).toEqual([]);
     });
 });

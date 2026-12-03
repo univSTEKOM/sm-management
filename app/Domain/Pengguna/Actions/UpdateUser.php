@@ -26,7 +26,8 @@ final class UpdateUser
     {
         Gate::forUser($actor)->authorize('update', $target);
 
-        $input = Arr::only($input, ['name', 'email', 'telepon', 'role', 'cabang_id']);
+        $input = Arr::only($input, ['name', 'email', 'telepon', 'role', 'cabang_id', 'kategori_id']);
+        $ubahKelas = array_key_exists('kategori_id', $input);
 
         if (isset($input['email'])) {
             $input['email'] = mb_strtolower(trim((string) $input['email']));
@@ -39,12 +40,13 @@ final class UpdateUser
             $input['cabang_id'] = array_key_exists('cabang_id', $input) ? $input['cabang_id'] : $target->cabang_id;
         }
 
-        $rules = array_intersect_key(AccountRules::profile($target), $input);
-        $data = Validator::make($input, $changesRole ? [...$rules, ...AccountRules::role($target)] : $rules)->validate();
+        $rules = array_intersect_key(AccountRules::profile($target), $input) + ($ubahKelas ? AccountRules::kelas($target) : []);
+        $data = Validator::make($input, $changesRole ? [...$rules, ...AccountRules::role($actor, $target)] : $rules)->validate();
 
-        return DB::transaction(function () use ($actor, $target, $data, $changesRole) {
+        return DB::transaction(function () use ($actor, $target, $data, $changesRole, $ubahKelas) {
             /** @var User $locked */
             $locked = User::query()->whereKey($target->getKey())->lockForUpdate()->firstOrFail();
+            Gate::forUser($actor)->authorize('update', $locked);
             $before = UserSnapshot::of($locked);
 
             $locked->fill(Arr::only($data, ['name', 'email', 'telepon']));
@@ -71,6 +73,11 @@ final class UpdateUser
 
                 $locked->role = $role;
                 $locked->cabang_id = $cabangId;
+            }
+
+            // A class belongs to mentors only: a role change away from mentor clears it.
+            if ($ubahKelas || $locked->role !== Role::Mentor) {
+                $locked->kategori_id = AccountRules::kelasFor($locked->role, $ubahKelas ? ($data['kategori_id'] ?? null) : $locked->kategori_id);
             }
 
             $locked->save();

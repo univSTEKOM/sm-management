@@ -9,7 +9,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
  * login to 5 attempts per minute per IP.
  */
 
-async function login(page: Page, panel: 'admin' | 'mentor', email: string, password: string): Promise<void> {
+async function login(page: Page, panel: 'superadmin' | 'pusat' | 'cabang' | 'mentor', email: string, password: string): Promise<void> {
     await page.goto(`/${panel}/login`);
     await page.getByRole('textbox', { name: 'Alamat email' }).fill(email);
     await page.getByRole('textbox', { name: 'Kata sandi' }).fill(password);
@@ -26,9 +26,9 @@ test('superadmin creates a mentor who must change the initial password, then dea
 
     // Superadmin creates the account.
     const admin = await newPage(browser);
-    await login(admin, 'admin', 'superadmin@demo.test', 'password');
+    await login(admin, 'superadmin', 'superadmin@demo.test', 'password');
     await admin.waitForURL((url) => !url.pathname.endsWith('/login'));
-    await admin.goto('/admin/pengguna');
+    await admin.goto('/superadmin/pengguna');
     await admin.getByRole('button', { name: 'Buat Pengguna' }).click();
 
     const createModal = admin.getByRole('dialog');
@@ -44,11 +44,12 @@ test('superadmin creates a mentor who must change the initial password, then dea
     await expect(admin.getByRole('cell', { name: email })).toBeVisible();
     await admin.screenshot({ path: 'storage/e2e/fase2-pengguna-list.png', fullPage: true });
 
-    // First login is forced to the profile page.
+    // Changing the initial password is optional; the mentor may still do it from the profile page.
     const mentor = await newPage(browser);
     await login(mentor, 'mentor', email, 'awalan123');
-    await mentor.waitForURL(/\/mentor\/profile$/);
-    await expect(mentor.getByText('wajib mengganti password awal')).toBeVisible();
+    await mentor.waitForURL((url) => !url.pathname.endsWith('/login'));
+    await expect(mentor).not.toHaveURL(/\/mentor\/profile$/);
+    await mentor.goto('/mentor/profile');
 
     await mentor.getByRole('textbox', { name: 'Password saat ini' }).fill('awalan123');
     await mentor.getByRole('textbox', { name: /^Password baru/ }).fill('rahasiaBaru9');
@@ -56,7 +57,7 @@ test('superadmin creates a mentor who must change the initial password, then dea
     await mentor.getByRole('button', { name: 'Simpan' }).click();
     await mentor.waitForURL((url) => !url.pathname.endsWith('/profile'));
 
-    // The obligation is gone and the session is still valid.
+    // The session is still valid after the change.
     await mentor.goto('/mentor/kegiatan-saya');
     await expect(mentor).toHaveURL(/\/mentor\/kegiatan-saya$/);
     await expect(mentor.getByRole('heading', { name: 'Perlu Pembaruan' })).toBeVisible();
@@ -73,13 +74,16 @@ test('superadmin creates a mentor who must change the initial password, then dea
     // allows 5 login attempts per minute per IP and the whole suite shares one IP.
 });
 
-test('admin pusat does not see master data or account menus', async ({ page }) => {
-    await login(page, 'admin', 'pusat@demo.test', 'password');
+test('admin pusat sees admin cabang accounts only and no master data', async ({ page }) => {
+    await login(page, 'pusat', 'pusat@demo.test', 'password');
     await page.waitForURL((url) => !url.pathname.endsWith('/login'));
 
-    await expect(page.getByRole('link', { name: 'Pengguna' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Cabang' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Audit Log' })).toHaveCount(0);
 
-    const response = await page.goto('/admin/pengguna');
-    expect(response?.status()).toBe(403);
+    // Owner decision 30 Nov 2026: Admin Pusat manages Admin Cabang accounts only.
+    expect((await page.goto('/pusat/pengguna'))?.status()).toBe(200);
+    await expect(page.getByRole('cell', { name: 'superadmin@demo.test' })).toHaveCount(0);
+    await expect(page.getByRole('cell', { name: 'mentor@demo.test' })).toHaveCount(0);
+    expect((await page.goto('/superadmin/pengguna'))?.status()).toBe(403);
 });

@@ -9,6 +9,9 @@ cd "$(dirname "$0")/../.."
 DOCKER="${DOCKER_BIN:-/mnt/c/Program Files/Docker/Docker/resources/bin/docker.exe}"
 PW_VERSION="$(node -p "require('@playwright/test/package.json').version")"
 
+# The scheduler would change the seeded statuses while the specs run.
+"$DOCKER" compose stop scheduler
+
 "$DOCKER" compose exec -T -u 1000:1000 -e HOME=/tmp app php artisan migrate:fresh --seed --force
 
 "$DOCKER" run --rm \

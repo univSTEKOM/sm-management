@@ -16,6 +16,9 @@ final class UpdateAppSetting
     /** @var array<string, list<string>> */
     private const RULES = [
         AppSetting::LOKASI_KAMPUS_PUSAT => ['required', 'string', 'max:500'],
+        AppSetting::LINK_REGISTRASI => ['nullable', 'url:http,https', 'max:1000'],
+        AppSetting::LINK_PRESENSI => ['nullable', 'url:http,https', 'max:1000'],
+        AppSetting::LINK_ZOOM => ['nullable', 'url:http,https', 'max:1000'],
     ];
 
     public function handle(User $actor, string $key, mixed $value): AppSetting
@@ -28,6 +31,9 @@ final class UpdateAppSetting
 
         $value = is_string($value) ? trim($value) : $value;
         Validator::make(['value' => $value], ['value' => self::RULES[$key]])->validate();
+        // An optional link left empty is stored as an empty string: the column is NOT NULL and
+        // readers treat a blank value as "not set" (filled()).
+        $value ??= '';
 
         return DB::transaction(function () use ($actor, $key, $value) {
             /** @var AppSetting|null $setting */

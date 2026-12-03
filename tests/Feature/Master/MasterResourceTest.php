@@ -19,12 +19,12 @@ use Livewire\Livewire;
 use Tests\Support\Fixtures;
 
 const MASTER_PAGES = [
-    'cabang' => '/admin/master/cabang',
-    'kabupaten/kota' => '/admin/master/kabupaten-kota',
-    'kategori' => '/admin/master/kategori-pelatihan',
-    'jenis' => '/admin/master/jenis-kegiatan',
-    'metode' => '/admin/master/metode-kegiatan',
-    'pengaturan' => '/admin/pengaturan',
+    'cabang' => '/superadmin/master/cabang',
+    'kabupaten/kota' => '/superadmin/master/kabupaten-kota',
+    'kategori' => '/superadmin/master/kategori-pelatihan',
+    'jenis' => '/superadmin/master/jenis-kegiatan',
+    'metode' => '/superadmin/master/metode-kegiatan',
+    'pengaturan' => '/superadmin/pengaturan',
 ];
 
 beforeEach(function () {
@@ -40,24 +40,27 @@ test('AC-USR-02 admin pusat and admin cabang are refused (403) on master pages',
     $user = $role === 'admin_pusat' ? User::factory()->adminPusat()->create() : User::factory()->adminCabang()->create();
 
     $this->actingAs($user)->get($path)->assertForbidden();
+    // The page is not registered in their own panel either.
+    $this->actingAs($user)->get(str_replace('/superadmin/', "/{$user->role->panelId()}/", $path))->assertNotFound();
 })->with(['admin_pusat', 'admin_cabang'])->with(MASTER_PAGES);
 
-test('AC-USR-02 mentors cannot reach master pages on the admin panel', function () {
-    $this->actingAs(User::factory()->mentor()->create())->get('/admin/master/cabang')->assertForbidden();
+test('AC-USR-02 mentors cannot reach master pages on the superadmin panel', function () {
+    $this->actingAs(User::factory()->mentor()->create())->get('/superadmin/master/cabang')->assertForbidden();
 });
 
-test('master and account menus are hidden from admin pusat', function () {
+test('master and settings menus are hidden from admin pusat; the account menu is shown (Admin Cabang accounts)', function () {
     $this->actingAs(User::factory()->adminPusat()->create())
-        ->get('/admin')
+        ->get('/pusat')
         ->assertOk()
-        ->assertDontSee('/admin/master/cabang', false)
-        ->assertDontSee('/admin/pengguna', false)
-        ->assertDontSee('/admin/pengaturan', false);
+        ->assertDontSee('/master/cabang', false)
+        ->assertDontSee('/pengaturan', false)
+        ->assertDontSee('/audit-log', false)
+        ->assertSee('/pusat/pengguna', false);
 });
 
 test('superadmin creates, edits and deactivates a branch through the resource with audit', function () {
     $this->actingAs($this->sa);
-    Filament::setCurrentPanel('admin');
+    Filament::setCurrentPanel('superadmin');
 
     Livewire::test(ManageCabangs::class)
         ->callAction('create', data: ['kode' => 'PWT', 'nama' => 'Cabang Purwokerto', 'alamat' => 'Jl. Jenderal Soedirman'])
@@ -78,7 +81,7 @@ test('superadmin creates, edits and deactivates a branch through the resource wi
 test('duplicate code is rejected in the form', function () {
     Cabang::factory()->create(['kode' => 'SMG']);
     $this->actingAs($this->sa);
-    Filament::setCurrentPanel('admin');
+    Filament::setCurrentPanel('superadmin');
 
     Livewire::test(ManageCabangs::class)
         ->callAction('create', data: ['kode' => 'SMG', 'nama' => 'Dobel'])
@@ -93,7 +96,7 @@ test('FR-MST-02 delete is offered only for unused data; used data offers deactiv
     $kosong = Cabang::factory()->create();
 
     $this->actingAs($this->sa);
-    Filament::setCurrentPanel('admin');
+    Filament::setCurrentPanel('superadmin');
 
     Livewire::test(ManageCabangs::class)
         ->assertTableActionHidden('hapus', $dipakai)
@@ -107,7 +110,7 @@ test('FR-MST-02 delete is offered only for unused data; used data offers deactiv
 test('a deactivated category can be reactivated from the table', function () {
     $kategori = KategoriPelatihan::where('nama', 'Barbershop')->sole();
     $this->actingAs($this->sa);
-    Filament::setCurrentPanel('admin');
+    Filament::setCurrentPanel('superadmin');
 
     Livewire::test(ManageKategoriPelatihans::class)
         ->callTableAction('nonaktifkan', $kategori)
@@ -119,7 +122,7 @@ test('a deactivated category can be reactivated from the table', function () {
 
 test('superadmin saves the campus location from the settings page', function () {
     $this->actingAs($this->sa);
-    Filament::setCurrentPanel('admin');
+    Filament::setCurrentPanel('superadmin');
 
     Livewire::test(PengaturanAplikasi::class)
         ->assertSet('data.lokasi_kampus_pusat', 'Kampus Pusat')
@@ -132,7 +135,8 @@ test('superadmin saves the campus location from the settings page', function () 
 
 test('the settings save method itself refuses non-superadmins', function () {
     $this->actingAs(User::factory()->adminPusat()->create());
-    Filament::setCurrentPanel('admin');
+    // Mounted on the superadmin panel on purpose: the page itself must refuse, not only the panel.
+    Filament::setCurrentPanel('superadmin');
 
     Livewire::test(PengaturanAplikasi::class)->assertForbidden();
     expect(AppSetting::get(AppSetting::LOKASI_KAMPUS_PUSAT))->toBe('Kampus Pusat');
@@ -142,7 +146,7 @@ test('inactive master data is not offered when registering a school', function (
     $nonaktif = Cabang::factory()->create(['nama' => 'Cabang Tutup', 'aktif' => false]);
 
     $this->actingAs(User::factory()->adminPusat()->create())
-        ->get('/admin/sekolah/create')
+        ->get('/pusat/sekolah/create')
         ->assertOk()
         ->assertDontSee('Cabang Tutup');
 

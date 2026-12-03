@@ -19,7 +19,7 @@ use Illuminate\Validation\Rule;
  */
 final class UpdateKegiatanDetail
 {
-    /** @param  array<string, mixed>  $input  nama_sesi, jenis_kegiatan_id, keterangan */
+    /** @param  array<string, mixed>  $input  nama_sesi, jenis_kegiatan_id, keterangan, tautan_pendaftaran, tautan_presensi, tautan_zoom */
     public function handle(User $actor, Kegiatan $kegiatan, array $input, ?int $expectedVersion = null): Kegiatan
     {
         Gate::forUser($actor)->authorize('updateDetail', $kegiatan);
@@ -29,6 +29,9 @@ final class UpdateKegiatanDetail
             'jenis_kegiatan_id' => ['sometimes', 'integer', Rule::exists('jenis_kegiatan', 'id')
                 ->where(fn ($q) => $q->where('aktif', true)->orWhere('id', $kegiatan->jenis_kegiatan_id))],
             'keterangan' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            'tautan_pendaftaran' => ['sometimes', 'nullable', 'url:http,https', 'max:1000'],
+            'tautan_presensi' => ['sometimes', 'nullable', 'url:http,https', 'max:1000'],
+            'tautan_zoom' => ['sometimes', 'nullable', 'url:http,https', 'max:1000'],
         ], ['nama_sesi.required' => 'Nama sesi wajib diisi.'])->validate();
 
         return DB::transaction(function () use ($actor, $kegiatan, $data, $expectedVersion) {

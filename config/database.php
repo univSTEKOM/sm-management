@@ -97,6 +97,9 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Same zone as config('app.timezone') (WIB, GMT+7): timestamptz values written by Laravel
+            // and DB defaults (useCurrent) are read in WIB whatever the server's own TimeZone is.
+            'timezone' => 'Asia/Jakarta',
         ],
 
         'sqlsrv' => [

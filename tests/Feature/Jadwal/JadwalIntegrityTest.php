@@ -13,11 +13,14 @@ use App\Domain\Jadwal\Actions\CreateSesiTindakLanjut;
 use App\Domain\Jadwal\Actions\RescheduleKegiatan;
 use App\Domain\Jadwal\Actions\UpdateKegiatanDetail;
 use App\Domain\Jadwal\Models\Kegiatan;
+use App\Domain\Laporan\Actions\AdminChangeStatus;
 use App\Domain\Laporan\Actions\ReportKegiatan;
 use App\Domain\Master\Models\AppSetting;
 use App\Domain\Master\Models\Cabang;
 use App\Domain\Master\Models\JenisKegiatan;
+use App\Domain\Master\Models\KategoriPelatihan;
 use App\Domain\Master\Models\MetodeKegiatan;
+use App\Domain\Program\Models\ProgramMantap;
 use App\Domain\Rangkaian\Models\RangkaianTlRiwayat;
 use App\Domain\Sekolah\Models\Sekolah;
 use App\Domain\Sertifikat\Models\Sertifikat;
@@ -57,8 +60,8 @@ beforeEach(function () {
     $this->mentor = User::factory()->mentor()->create();
     $this->mentorLain = User::factory()->mentor()->create();
 
-    $this->jenis = JenisKegiatan::create(['nama' => 'Pelatihan']);
-    $this->online = MetodeKegiatan::create(['nama' => 'Online', 'butuh_tautan' => true]);
+    $this->jenis = JenisKegiatan::firstOrCreate(['nama' => 'Pelatihan']);
+    $this->online = MetodeKegiatan::firstOrCreate(['nama' => 'Online'], ['butuh_tautan' => true]);
     $this->offline = MetodeKegiatan::create(['nama' => 'Offline', 'butuh_lokasi' => true]);
     AppSetting::create(['key' => AppSetting::LOKASI_KAMPUS_PUSAT, 'value' => 'Kampus Pusat']);
 
@@ -118,7 +121,7 @@ describe('optimistic lock (E9)', function () {
 
         app(UpdateKegiatanDetail::class)->handle($this->ap, $dibukaA, ['keterangan' => 'dari A'], $dibukaA->version);
 
-        expect(fn () => app(UpdateKegiatanDetail::class)->handle($this->acA, $dibukaB, ['keterangan' => 'dari B'], $dibukaB->version))
+        expect(fn () => app(UpdateKegiatanDetail::class)->handle($this->ap, $dibukaB, ['keterangan' => 'dari B'], $dibukaB->version))
             ->toThrow(ValidationException::class, 'diubah pengguna lain');
         expect($sesi->fresh()->keterangan)->toBe('dari A')->and($sesi->fresh()->version)->toBe(2);
     });
@@ -128,9 +131,9 @@ describe('optimistic lock (E9)', function () {
         $sesi = app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)());
         $versiLama = $sesi->version;
 
-        app(RescheduleKegiatan::class)->handle($this->mentor, $sesi, ['tanggal' => now()->addMonth()->toDateString()], 'Libur', $versiLama);
+        app(RescheduleKegiatan::class)->handle($this->ap, $sesi, ['tanggal' => now()->addMonth()->toDateString()], 'Libur', $versiLama);
 
-        expect(fn () => app(RescheduleKegiatan::class)->handle($this->acA, $sesi, ['waktu_mulai' => '08:00', 'waktu_selesai' => '09:00'], 'Lain', $versiLama))
+        expect(fn () => app(RescheduleKegiatan::class)->handle($this->ap, $sesi, ['waktu_mulai' => '08:00', 'waktu_selesai' => '09:00'], 'Lain', $versiLama))
             ->toThrow(ValidationException::class, 'diubah pengguna lain');
         expect(fn () => app(AssignPelaksanaKegiatan::class)->handle($this->ap, $sesi, $this->mentorLain->id, $versiLama))
             ->toThrow(ValidationException::class, 'diubah pengguna lain');
@@ -146,14 +149,14 @@ describe('optimistic lock (E9)', function () {
         $sekolah = ($this->mitra)();
         $sesi = app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)());
         $this->actingAs($this->ap);
-        Filament::setCurrentPanel('admin');
+        Filament::setCurrentPanel('pusat');
 
         Livewire::test(KegiatanTlRelationManager::class, ['ownerRecord' => $sekolah, 'pageClass' => ViewSekolah::class])
             ->mountTableAction('ubahDetail', $sesi)
             ->assertTableActionDataSet(['version' => 1]);
 
         // Someone else saves in the meantime.
-        app(UpdateKegiatanDetail::class)->handle($this->acA, $sesi, ['keterangan' => 'orang lain'], 1);
+        app(UpdateKegiatanDetail::class)->handle($this->ap, $sesi, ['keterangan' => 'orang lain'], 1);
 
         Livewire::test(KegiatanTlRelationManager::class, ['ownerRecord' => $sekolah, 'pageClass' => ViewSekolah::class])
             ->callTableAction('ubahDetail', $sesi, data: ['nama_sesi' => 'Timpa', 'jenis_kegiatan_id' => $this->jenis->id, 'keterangan' => 'timpa', 'version' => 1])
@@ -175,27 +178,15 @@ describe('notifications are sent once and never to the actor', function () {
             ->and($dibuat($this->acB))->toBe(0)->and($dibuat($this->mentorLain))->toBe(0);
     });
 
-    test('the executing mentor who creates the session is not notified, the admins are', function () {
-        $sekolah = ($this->mitra)();
-
-        app(CreateSesiTindakLanjut::class)->handle($this->mentor, $sekolah, ($this->tlInput)());
-
-        expect($this->mentor->notifications()->count())->toBe(0)
-            ->and($this->ap->notifications()->where('data->title', 'Jadwal baru')->count())->toBe(1)
-            ->and($this->acA->notifications()->where('data->title', 'Jadwal baru')->count())->toBe(1);
-    });
-
-    test('each reschedule notifies once per recipient; the actor never receives it', function () {
+    test('each reschedule notifies the executor and the branch admin once; the actor never receives it', function () {
         $sekolah = ($this->mitra)();
         $sesi = app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)());
         $diubah = fn (User $u) => $u->notifications()->where('data->title', 'Jadwal diubah')->count();
 
-        app(RescheduleKegiatan::class)->handle($this->mentor, $sesi, ['tanggal' => now()->addWeeks(4)->toDateString()], 'Ujian');
-        expect($diubah($this->ap))->toBe(1)->and($diubah($this->acA))->toBe(1)->and($diubah($this->mentor))->toBe(0)->and($diubah($this->acB))->toBe(0);
+        app(RescheduleKegiatan::class)->handle($this->ap, $sesi, ['tanggal' => now()->addWeeks(4)->toDateString()], 'Ujian');
 
-        app(RescheduleKegiatan::class)->handle($this->acA, $sesi->fresh(), ['tanggal' => now()->addWeeks(5)->toDateString()], 'Permintaan');
-        // Totals so far: the mentor's change reached AP and AC (1 each); AC's own change reached only the mentor.
-        expect($diubah($this->mentor))->toBe(1)->and($diubah($this->acA))->toBe(1)->and($diubah($this->ap))->toBe(1);
+        expect($diubah($this->mentor))->toBe(1)->and($diubah($this->acA))->toBe(1)
+            ->and($diubah($this->ap))->toBe(0)->and($diubah($this->acB))->toBe(0)->and($diubah($this->mentorLain))->toBe(0);
     });
 
     test('a failed action sends nothing', function () {
@@ -224,15 +215,14 @@ describe('branch isolation through direct calls', function () {
             ->and(AuditLog::whereIn('aksi', ['kegiatan.create', 'kegiatan.reschedule', 'kegiatan.update_detail'])->count())->toBe(0);
     });
 
-    test('K4-01 Admin Cabang manages the schedule of its own branch only', function () {
-        $sekolahA = ($this->mitra)();
-        $sekolahB = ($this->mitra)($this->cabangB);
+    test('Admin Cabang cannot create or change the schedule, not even in its own branch', function () {
+        $sekolah = ($this->mitra)();
+        $sesi = Fixtures::kegiatan($sekolah, $this->mentor, ['urutan' => 5]);
 
-        $sesi = app(CreateSesiTindakLanjut::class)->handle($this->acA, $sekolahA, ($this->tlInput)());
-        app(RescheduleKegiatan::class)->handle($this->acA, $sesi, ['tanggal' => now()->addMonth()->toDateString()], 'Permintaan sekolah');
-        expect($sesi->fresh()->riwayatJadwal()->count())->toBe(1);
-
-        expect(fn () => app(CreateSesiTindakLanjut::class)->handle($this->acA, $sekolahB, ($this->tlInput)()))->toThrow(AuthorizationException::class);
+        expect(fn () => app(CreateSesiTindakLanjut::class)->handle($this->acA, $sekolah, ($this->tlInput)()))->toThrow(AuthorizationException::class);
+        expect(fn () => app(RescheduleKegiatan::class)->handle($this->acA, $sesi, ['tanggal' => now()->addMonth()->toDateString()], 'x'))->toThrow(AuthorizationException::class);
+        expect(fn () => app(UpdateKegiatanDetail::class)->handle($this->acA, $sesi, ['keterangan' => 'x']))->toThrow(AuthorizationException::class);
+        expect($sesi->fresh()->version)->toBe(1);
     });
 
     test('HTTP: the other branch gets 404 for the school page and finds nothing in the schedule list', function () {
@@ -240,24 +230,25 @@ describe('branch isolation through direct calls', function () {
         $sekolah->forceFill(['nama' => 'SMA Rahasia Cabang A'])->save();
         Fixtures::kegiatan($sekolah, $this->mentor, ['urutan' => 5]);
 
-        $this->actingAs($this->acB)->get("/admin/sekolah/{$sekolah->id}")->assertNotFound();
-        $this->actingAs($this->acB)->get('/admin/jadwal')->assertOk()->assertDontSee('SMA Rahasia Cabang A');
-        $this->actingAs($this->acA)->get('/admin/jadwal')->assertOk()->assertSee('SMA Rahasia Cabang A');
+        $this->actingAs($this->acB)->get("/cabang/sekolah/{$sekolah->id}")->assertNotFound();
+        $this->actingAs($this->acB)->get('/cabang/jadwal')->assertOk()->assertDontSee('SMA Rahasia Cabang A');
+        $this->actingAs($this->acA)->get('/cabang/jadwal')->assertOk()->assertSee('SMA Rahasia Cabang A');
     });
 
     test('a forged component call for another branch school creates nothing', function () {
         $sekolah = ($this->mitra)();
+        $kelas = KategoriPelatihan::create(['nama' => 'Literasi Digital']);
         $this->actingAs($this->acB);
-        Filament::setCurrentPanel('admin');
+        Filament::setCurrentPanel('cabang');
 
         try {
             Livewire::test(KegiatanTlRelationManager::class, ['ownerRecord' => $sekolah, 'pageClass' => ViewSekolah::class])
-                ->callTableAction('tambahSesi', data: ($this->tlInput)());
+                ->callTableAction('buatProgram', data: ['kelas' => [['kategori_id' => $kelas->id, 'mentor_id' => $this->mentor->id]]]);
         } catch (Throwable) {
             // Refused (403 or hidden action): either way nothing is written.
         }
 
-        expect(Kegiatan::where('sekolah_id', $sekolah->id)->where('tahap', 'tindak_lanjut')->count())->toBe(0);
+        expect(ProgramMantap::where('sekolah_id', $sekolah->id)->count())->toBe(0);
     });
 });
 
@@ -271,18 +262,18 @@ describe('school status through the activity lifecycle', function () {
             ->and(refreshed($sekolah)->statusPelatihan())->toBe(StatusPelatihan::BelumDimulai);
 
         // Rescheduled: nothing changes except the history.
-        app(RescheduleKegiatan::class)->handle($this->mentor, $awal, ['tanggal' => now()->subDays(3)->toDateString()], 'Sekolah meminta');
+        app(RescheduleKegiatan::class)->handle($this->ap, $awal, ['tanggal' => now()->subDays(3)->toDateString()], 'Sekolah meminta');
         expect(refreshed($sekolah)->posisi_tahap)->toBe(PosisiTahap::CalonMitra)
             ->and(refreshed($sekolah)->statusPelatihan())->toBe(StatusPelatihan::BelumDimulai)
             ->and($awal->fresh()->status)->toBe(StatusKegiatan::BelumDimulai);
 
         // Running: overall status Sedang berlangsung.
-        $awal = app(ReportKegiatan::class)->handle($this->mentor, $awal->fresh(), StatusKegiatan::SedangBerlangsung, 'Mulai');
+        $awal = app(AdminChangeStatus::class)->handle($this->ap, $awal->fresh(), StatusKegiatan::SedangBerlangsung, 'Mulai');
         expect(refreshed($sekolah)->statusPelatihan())->toBe(StatusPelatihan::SedangBerlangsung)
             ->and(refreshed($sekolah)->posisi_tahap)->toBe(PosisiTahap::CalonMitra);
 
         // Finished: the school becomes a partner and the initial certificate record exists.
-        app(ReportKegiatan::class)->handle($this->mentor, $awal->fresh(), StatusKegiatan::Selesai, 'Selesai');
+        app(AdminChangeStatus::class)->handle($this->ap, $awal->fresh(), StatusKegiatan::Selesai);
         $s = refreshed($sekolah);
         expect($s->posisi_tahap)->toBe(PosisiTahap::MitraBelumTl)->and($s->tanggal_mitra)->not->toBeNull()
             ->and($s->statusPelatihan())->toBe(StatusPelatihan::SedangBerlangsung)
@@ -301,7 +292,7 @@ describe('school status through the activity lifecycle', function () {
         $sekolah = Fixtures::sekolah($this->cabangA, $this->mentor);
         $lama = app(CreateJadwalAwal::class)->handle($this->ap, $sekolah, ($this->awalInput)());
 
-        app(ReportKegiatan::class)->handle($this->mentor, $lama, StatusKegiatan::Dibatalkan, 'Sekolah mundur');
+        app(AdminChangeStatus::class)->handle($this->ap, $lama, StatusKegiatan::Dibatalkan, 'Sekolah mundur');
 
         expect(refreshed($sekolah)->posisi_tahap)->toBe(PosisiTahap::CalonMitra)
             ->and(refreshed($sekolah)->statusPelatihan())->toBe(StatusPelatihan::BelumDimulai);
@@ -415,8 +406,8 @@ describe('schedule history is kept (BR-ACT-06)', function () {
         $sekolah = ($this->mitra)();
         $sesi = app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)(['tanggal' => '2027-01-10']));
 
-        app(RescheduleKegiatan::class)->handle($this->mentor, $sesi, ['tanggal' => '2027-01-17'], 'Ujian');
-        app(RescheduleKegiatan::class)->handle($this->acA, $sesi->fresh(), ['tanggal' => '2027-01-24', 'waktu_mulai' => '10:00', 'waktu_selesai' => '11:00'], 'Libur nasional');
+        app(RescheduleKegiatan::class)->handle($this->ap, $sesi, ['tanggal' => '2027-01-17'], 'Ujian');
+        app(RescheduleKegiatan::class)->handle($this->ap, $sesi->fresh(), ['tanggal' => '2027-01-24', 'waktu_mulai' => '10:00', 'waktu_selesai' => '11:00'], 'Libur nasional');
         app(RescheduleKegiatan::class)->handle($this->ap, $sesi->fresh(), ['tanggal' => '2027-02-01'], 'Permintaan kepala sekolah');
 
         $riwayat = $sesi->fresh()->riwayatJadwal()->get();
@@ -424,7 +415,7 @@ describe('schedule history is kept (BR-ACT-06)', function () {
             ->and($riwayat->pluck('sebelum.tanggal')->all())->toBe(['2027-01-10', '2027-01-17', '2027-01-24'])
             ->and($riwayat->pluck('sesudah.tanggal')->all())->toBe(['2027-01-17', '2027-01-24', '2027-02-01'])
             ->and($riwayat->pluck('alasan')->all())->toBe(['Ujian', 'Libur nasional', 'Permintaan kepala sekolah'])
-            ->and($riwayat->pluck('diubah_oleh')->all())->toBe([$this->mentor->id, $this->acA->id, $this->ap->id])
+            ->and($riwayat->pluck('diubah_oleh')->all())->toBe([$this->ap->id, $this->ap->id, $this->ap->id])
             ->and(AuditLog::where('aksi', 'kegiatan.reschedule')->count())->toBe(3);
     });
 
@@ -432,8 +423,8 @@ describe('schedule history is kept (BR-ACT-06)', function () {
         $sekolah = ($this->mitra)();
         $sesi = app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)());
 
-        expect(fn () => app(RescheduleKegiatan::class)->handle($this->mentor, $sesi, ['waktu_mulai' => '15:00', 'waktu_selesai' => '14:00'], 'Salah'))->toThrow(ValidationException::class);
-        expect(fn () => app(RescheduleKegiatan::class)->handle($this->mentor, $sesi, ['tanggal' => now()->addMonth()->toDateString()], ''))->toThrow(ValidationException::class);
+        expect(fn () => app(RescheduleKegiatan::class)->handle($this->ap, $sesi, ['waktu_mulai' => '15:00', 'waktu_selesai' => '14:00'], 'Salah'))->toThrow(ValidationException::class);
+        expect(fn () => app(RescheduleKegiatan::class)->handle($this->ap, $sesi, ['tanggal' => now()->addMonth()->toDateString()], ''))->toThrow(ValidationException::class);
 
         expect($sesi->fresh()->riwayatJadwal()->count())->toBe(0)->and($sesi->fresh()->version)->toBe(1);
     });
@@ -441,7 +432,7 @@ describe('schedule history is kept (BR-ACT-06)', function () {
     test('history rows cannot be changed or deleted, not even with direct SQL, and an activity with history cannot be deleted', function () {
         $sekolah = ($this->mitra)();
         $sesi = app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)());
-        app(RescheduleKegiatan::class)->handle($this->mentor, $sesi, ['tanggal' => now()->addMonth()->toDateString()], 'Ujian');
+        app(RescheduleKegiatan::class)->handle($this->ap, $sesi, ['tanggal' => now()->addMonth()->toDateString()], 'Ujian');
 
         dbRejects(fn () => DB::table('kegiatan_jadwal_riwayat')->update(['alasan' => 'diubah']));
         dbRejects(fn () => DB::table('kegiatan_jadwal_riwayat')->delete());
@@ -453,13 +444,13 @@ describe('schedule history is kept (BR-ACT-06)', function () {
     test('history survives the activity being finished or cancelled', function () {
         $sekolah = ($this->mitra)();
         $sesi = app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)(['tanggal' => now()->addDay()->toDateString()]));
-        app(RescheduleKegiatan::class)->handle($this->mentor, $sesi, ['tanggal' => now()->subDay()->toDateString()], 'Dimajukan');
+        app(RescheduleKegiatan::class)->handle($this->ap, $sesi, ['tanggal' => now()->subDay()->toDateString()], 'Dimajukan');
 
         app(ReportKegiatan::class)->handle($this->mentor, $sesi->fresh(), StatusKegiatan::Dibatalkan, 'Batal');
 
         expect($sesi->fresh()->riwayatJadwal()->count())->toBe(1)
             ->and(Kegiatan::where('sekolah_id', $sekolah->id)->where('status', 'dibatalkan')->count())->toBe(1);
         // A cancelled activity cannot be rescheduled any more (BR-ACT-11).
-        expect(fn () => app(RescheduleKegiatan::class)->handle($this->mentor, $sesi->fresh(), ['tanggal' => now()->addMonth()->toDateString()], 'x'))->toThrow(AuthorizationException::class);
+        expect(fn () => app(RescheduleKegiatan::class)->handle($this->ap, $sesi->fresh(), ['tanggal' => now()->addMonth()->toDateString()], 'x'))->toThrow(AuthorizationException::class);
     });
 });

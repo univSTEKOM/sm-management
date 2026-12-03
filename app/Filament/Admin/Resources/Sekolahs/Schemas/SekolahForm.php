@@ -3,7 +3,6 @@
 namespace App\Filament\Admin\Resources\Sekolahs\Schemas;
 
 use App\Domain\Master\Models\KabupatenKota;
-use App\Domain\Master\Models\KategoriPelatihan;
 use App\Domain\Sekolah\Actions\DuplicateSekolahGuard;
 use App\Domain\Sekolah\Models\Sekolah;
 use App\Domain\Shared\Enums\Jenjang;
@@ -61,11 +60,6 @@ class SekolahForm
                             ->dehydrated(fn (string $operation) => $operation === 'create')
                             ->required(),
                         Textarea::make('alamat')->columnSpanFull(),
-                        Select::make('kategori_ids')
-                            ->label('Kategori pelatihan')
-                            ->multiple()
-                            ->options(fn () => KategoriPelatihan::query()->where('aktif', true)->orderBy('nama')->pluck('nama', 'id')->all())
-                            ->columnSpanFull(),
                         Hidden::make('version'),
                     ]),
                 Section::make('Narahubung Utama')

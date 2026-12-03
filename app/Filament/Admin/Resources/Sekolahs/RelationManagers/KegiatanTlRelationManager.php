@@ -4,12 +4,12 @@ namespace App\Filament\Admin\Resources\Sekolahs\RelationManagers;
 
 use App\Domain\Sekolah\Models\Sekolah;
 use App\Domain\Shared\Enums\Tahap;
-use App\Filament\Support\JadwalActions;
+use App\Filament\Support\ProgramMantapActions;
 use Filament\Tables\Table;
 
 class KegiatanTlRelationManager extends KegiatanRelationManager
 {
-    protected static ?string $title = 'Tindak Lanjut';
+    protected static ?string $title = 'Pelatihan Sekolah Mantap';
 
     protected static ?Tahap $tahap = Tahap::TindakLanjut;
 
@@ -21,7 +21,8 @@ class KegiatanTlRelationManager extends KegiatanRelationManager
 
     protected function tableHeaderActions(): array
     {
-        return [JadwalActions::tambahSesi(fn () => $this->sekolah())];
+        // Initial data only; the schedule is set later from the programme page.
+        return [ProgramMantapActions::buat(fn () => $this->sekolah())];
     }
 
     private function sekolah(): Sekolah

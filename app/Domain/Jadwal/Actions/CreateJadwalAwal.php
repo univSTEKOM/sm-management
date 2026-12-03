@@ -26,14 +26,22 @@ final class CreateJadwalAwal
 
     /**
      * @param  array<string, mixed>  $input  tanggal, waktu_mulai, waktu_selesai, jenis_kegiatan_id,
-     *                                       [mentor_pelaksana_id], [detail_lokasi], [keterangan]
+     *                                       [mentor_pelaksana_id], [detail_lokasi], [tautan_pendaftaran],
+     *                                       [tautan_presensi], [tautan_zoom], [keterangan]
      */
     public function handle(User $actor, Sekolah $sekolah, array $input): Kegiatan
     {
         Gate::forUser($actor)->authorize('createAwal', $sekolah);
 
-        $data = KegiatanRules::validate($input, ['detail_lokasi' => ['nullable', 'string', 'max:500']]);
+        $data = KegiatanRules::validate($input, [
+            'detail_lokasi' => ['nullable', 'string', 'max:500'],
+            'tautan_pendaftaran' => ['nullable', 'url:http,https', 'max:1000'],
+            'tautan_presensi' => ['nullable', 'url:http,https', 'max:1000'],
+            'tautan_zoom' => ['nullable', 'url:http,https', 'max:1000'],
+        ]);
         $requested = filled($data['mentor_pelaksana_id'] ?? null) ? (int) $data['mentor_pelaksana_id'] : null;
+        // Owner decision 2 Dec 2026: 1 or 2 days, day 2 with its own hours.
+        $data += KegiatanRules::hariKedua($input, (string) $data['tanggal']);
 
         $metode = MetodeKegiatan::query()->where('nama', 'Offline')->first();
         $kampus = AppSetting::get(AppSetting::LOKASI_KAMPUS_PUSAT);
@@ -51,7 +59,7 @@ final class CreateJadwalAwal
                 throw DomainRuleViolation::withMessage('Sekolah sudah memiliki pelatihan awal.');
             }
 
-            [$pelaksanaId, $khusus] = KegiatanRules::resolveExecutor($actor, $locked, $requested);
+            [$pelaksanaId, $khusus] = KegiatanRules::resolveExecutor($actor, $locked, $requested, wajibPenanggungJawab: false);
 
             $lokasi = trim((string) $kampus);
 
@@ -70,10 +78,16 @@ final class CreateJadwalAwal
                 'tanggal' => $data['tanggal'],
                 'waktu_mulai' => $data['waktu_mulai'],
                 'waktu_selesai' => $data['waktu_selesai'],
+                'tanggal_hari2' => $data['tanggal_hari2'],
+                'waktu_mulai_hari2' => $data['waktu_mulai_hari2'],
+                'waktu_selesai_hari2' => $data['waktu_selesai_hari2'],
                 'lokasi' => $lokasi,
                 'mentor_pelaksana_id' => $pelaksanaId,
                 'pelaksana_ditunjuk_khusus' => $khusus,
                 'keterangan' => filled($data['keterangan'] ?? null) ? trim((string) $data['keterangan']) : null,
+                'tautan_pendaftaran' => filled($data['tautan_pendaftaran'] ?? null) ? trim((string) $data['tautan_pendaftaran']) : null,
+                'tautan_presensi' => filled($data['tautan_presensi'] ?? null) ? trim((string) $data['tautan_presensi']) : null,
+                'tautan_zoom' => filled($data['tautan_zoom'] ?? null) ? trim((string) $data['tautan_zoom']) : null,
                 'status' => StatusKegiatan::BelumDimulai,
                 'created_by' => $actor->id,
             ]);
@@ -82,6 +96,7 @@ final class CreateJadwalAwal
                 'sekolah_id' => $locked->id,
                 'tahap' => Tahap::Awal->value,
                 'tanggal' => $kegiatan->tanggal->toDateString(),
+                'tanggal_hari2' => $kegiatan->tanggal_hari2?->toDateString(),
                 'mentor_pelaksana_id' => $pelaksanaId,
             ]);
 

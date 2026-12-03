@@ -3,11 +3,13 @@
 namespace App\Filament\Admin\Resources\Users;
 
 use App\Domain\Master\Models\Cabang;
+use App\Domain\Master\Models\KategoriPelatihan;
 use App\Domain\Mentor\Models\PenugasanMentor;
 use App\Domain\Pengguna\Actions\ActivateUser;
 use App\Domain\Pengguna\Actions\DeactivateUser;
 use App\Domain\Pengguna\Actions\ResetUserPassword;
 use App\Domain\Pengguna\Actions\UpdateUser;
+use App\Domain\Pengguna\Support\AccountScope;
 use App\Domain\Shared\Enums\Role;
 use App\Filament\Admin\Resources\Users\Pages\ManageUsers;
 use App\Filament\Support\RunsDomainAction;
@@ -26,12 +28,14 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 use UnitEnum;
 
 /**
- * Account management (FR-USR-01/02, FR-MNT-01): Superadmin only through UserPolicy
- * (AC-USR-01). Accounts are deactivated, never deleted.
+ * Account management (FR-USR-01/02, FR-MNT-01) through UserPolicy (AC-USR-01): Superadmin
+ * manages every account, Admin Pusat only Admin Cabang accounts (AccountScope). The list query
+ * itself is limited, so another account resolves to 404. Accounts are deactivated, never deleted.
  */
 class UserResource extends Resource
 {
@@ -61,7 +65,7 @@ class UserResource extends Resource
             TextInput::make('telepon')->label('Telepon')->tel()->maxLength(30),
             Select::make('role')
                 ->label('Role')
-                ->options(collect(Role::cases())->mapWithKeys(fn (Role $r) => [$r->value => $r->label()])->all())
+                ->options(fn () => self::roleOptions())
                 ->required()
                 ->live()
                 // A Superadmin cannot change the role of their own account.
@@ -73,13 +77,21 @@ class UserResource extends Resource
                 ->visible(fn (Get $get) => in_array(self::roleValue($get('role')), [Role::AdminCabang->value, Role::Mentor->value], true))
                 ->required(fn (Get $get) => self::roleValue($get('role')) === Role::AdminCabang->value)
                 ->helperText(fn (Get $get) => self::roleValue($get('role')) === Role::Mentor->value ? 'Opsional, hanya sebagai informasi.' : null),
+            // Owner decision 2 Dec 2026: one class per mentor account; fills the mentor for new programmes.
+            Select::make('kategori_id')
+                ->label('Kelas pelatihan yang diampu')
+                ->options(fn (?User $record) => KategoriPelatihan::query()
+                    ->where(fn ($q) => $q->where('aktif', true)->when($record?->kategori_id, fn ($q, $id) => $q->orWhere('id', $id)))
+                    ->orderBy('nama')->pluck('nama', 'id')->all())
+                ->visible(fn (Get $get) => self::roleValue($get('role')) === Role::Mentor->value)
+                ->helperText('Mentor otomatis dipilih saat membuat program untuk kelas ini (tetap dapat diganti).'),
             TextInput::make('password')
                 ->label('Password awal')
                 ->password()
                 ->revealable()
                 ->required()
                 ->minLength(8)
-                ->helperText('Pengguna wajib menggantinya saat login pertama.')
+                ->helperText('Pengguna dapat menggantinya lewat menu Profil.')
                 ->visibleOn('create'),
         ]);
     }
@@ -87,19 +99,20 @@ class UserResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with('cabang'))
+            ->modifyQueryUsing(fn ($query) => $query->with('cabang', 'kelasPelatihan'))
             ->columns([
                 TextColumn::make('name')->label('Nama')->searchable()->sortable(),
                 TextColumn::make('email')->label('Email')->searchable(),
                 TextColumn::make('role')->label('Role')->badge()->formatStateUsing(fn (Role $state) => $state->label())->color('gray'),
                 TextColumn::make('cabang.nama')->label('Cabang')->placeholder('—'),
+                TextColumn::make('kelasPelatihan.nama')->label('Kelas diampu')->placeholder('—')->toggleable(),
                 IconColumn::make('aktif')->label('Aktif')->boolean(),
                 TextColumn::make('last_login_at')->label('Login terakhir')->since()->placeholder('Belum pernah')->sortable(),
             ])
             ->filters([
                 SelectFilter::make('role')
                     ->label('Role')
-                    ->options(collect(Role::cases())->mapWithKeys(fn (Role $r) => [$r->value => $r->label()])->all()),
+                    ->options(fn () => self::roleOptions()),
                 SelectFilter::make('cabang_id')
                     ->label('Cabang')
                     ->options(fn () => Cabang::query()->orderBy('nama')->pluck('nama', 'id')->all()),
@@ -116,7 +129,7 @@ class UserResource extends Resource
                     ->icon(Heroicon::OutlinedKey)
                     ->color('gray')
                     ->visible(fn (User $record) => Gate::allows('resetPassword', $record))
-                    ->modalDescription('Semua sesi pengguna akan diakhiri dan ia wajib mengganti password saat login berikutnya.')
+                    ->modalDescription('Semua sesi pengguna akan diakhiri. Berikan password sementara ini kepada pengguna.')
                     ->schema([
                         TextInput::make('password')
                             ->label('Password sementara')
@@ -165,6 +178,12 @@ class UserResource extends Resource
             ->defaultSort('name');
     }
 
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->tap(fn (Builder $query) => AccountScope::applyToQuery($query, auth()->user()));
+    }
+
     public static function getPages(): array
     {
         return [
@@ -190,6 +209,10 @@ class UserResource extends Resource
             $input['cabang_id'] = $cabangId;
         }
 
+        if ($role === Role::Mentor->value) {
+            $input['kategori_id'] = filled($data['kategori_id'] ?? null) ? (int) $data['kategori_id'] : null;
+        }
+
         return $input;
     }
 
@@ -200,6 +223,16 @@ class UserResource extends Resource
             ->where(fn ($q) => $q->where('aktif', true)->when($record?->cabang_id, fn ($q, $id) => $q->orWhere('id', $id)))
             ->orderBy('nama')
             ->pluck('nama', 'id')
+            ->all();
+    }
+
+    /** @return array<string, string> */
+    private static function roleOptions(): array
+    {
+        $user = auth()->user();
+
+        return collect($user === null ? [] : AccountScope::assignableRoles($user))
+            ->mapWithKeys(fn (Role $r) => [$r->value => $r->label()])
             ->all();
     }
 

@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Widgets\KlasemenKategoriChart;
+use App\Filament\Widgets\ProgramMantapStats;
 use App\Filament\Widgets\SekolahMitraStats;
 use App\Filament\Widgets\SekolahMitraTable;
 use Filament\Pages\Dashboard;
@@ -25,7 +26,8 @@ class DashboardSekolahMitra extends Dashboard
 
     public function getWidgets(): array
     {
-        return [SekolahMitraStats::class, KlasemenKategoriChart::class, SekolahMitraTable::class];
+        // ProgramMantapStats hides itself for roles other than Superadmin and Admin Pusat.
+        return [SekolahMitraStats::class, ProgramMantapStats::class, KlasemenKategoriChart::class, SekolahMitraTable::class];
     }
 
     public function getColumns(): int|array

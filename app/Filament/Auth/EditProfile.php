@@ -17,7 +17,7 @@ use SensitiveParameter;
 /**
  * Profil & Ganti Password (FR-AUTH-03). Account data (name, email, role) is managed by
  * Superadmin only (BR-USR-01), so users can only change their own password here.
- * Saving goes through ChangeOwnPassword, which also clears the first-login obligation.
+ * Saving goes through ChangeOwnPassword. Changing the initial password is optional.
  *
  * The new password uses its own field names: the base page would otherwise store the
  * submitted `password` value as the session password hash used by AuthenticateSession.
@@ -34,9 +34,6 @@ class EditProfile extends BaseEditProfile
                     TextInput::make('email')->label('Email')->disabled()->dehydrated(false),
                 ]),
             Section::make('Ganti password')
-                ->description($this->getUser()->getAttribute('wajib_ganti_password')
-                    ? 'Anda wajib mengganti password awal sebelum memakai aplikasi.'
-                    : null)
                 ->schema([
                     TextInput::make('currentPassword')
                         ->label('Password saat ini')

@@ -62,3 +62,9 @@
     .filament-fullcalendar .fc-toolbar-title { font-size: 1rem; }
     .filament-fullcalendar .fc-button { padding: 0.25rem 0.5rem; font-size: 0.8rem; }
 }
+
+/* Detail popup modal — min-width agar info tidak terlalu sempit */
+.fi-modal-content .kal-detail { min-width: 0; }
+@media (min-width: 640px) {
+    .fi-modal .kal-detail { min-width: 24rem; }
+}

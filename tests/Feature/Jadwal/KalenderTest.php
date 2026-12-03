@@ -36,9 +36,9 @@ beforeEach(function () {
     $this->sekolahA = Fixtures::sekolah($this->cabangA, $this->mentor, ['posisi_tahap' => PosisiTahap::MitraBelumTl]);
     $this->sekolahB = Fixtures::sekolah($this->cabangB, $this->mentorLain);
 
-    $this->panel = function (User $user, string $panel = 'admin') {
+    $this->panel = function (User $user, ?string $panel = null) {
         test()->actingAs($user);
-        Filament::setCurrentPanel($panel);
+        Filament::setCurrentPanel($panel ?? $user->role->panelId());
     };
 
     $this->dec = ['start' => '2026-12-01T00:00:00+07:00', 'end' => '2027-01-01T00:00:00+07:00', 'timezone' => 'Asia/Jakarta'];
@@ -48,7 +48,7 @@ beforeEach(function () {
     $this->tlB = Fixtures::kegiatan($this->sekolahB, $this->mentorLain, ['tahap' => Tahap::TindakLanjut, 'urutan' => 1, 'nama_sesi' => 'Sesi 1', 'tanggal' => '2026-12-16', 'waktu_mulai' => '13:30', 'waktu_selesai' => '15:00']);
 
     $this->events = function (User $user, ?array $info = null, array $filters = []) {
-        ($this->panel)($user, $user->role->value === 'mentor' ? 'mentor' : 'admin');
+        ($this->panel)($user);
         $widget = Livewire::test(KalenderJadwalWidget::class);
         foreach ($filters as $key => $value) {
             $widget->set($key, $value);
@@ -167,8 +167,12 @@ describe('scope and filters', function () {
         }
     });
 
-    test('a mentor sees the cross-school calendar but an inactive user sees nothing', function () {
-        expect(($this->ids)(($this->events)($this->mentor)))->toBe(collect([$this->awalA->id, $this->tlB->id])->sort()->values()->all());
+    test('owner decision 30 Nov 2026: a mentor sees the whole calendar, other mentors included; an inactive user sees nothing', function () {
+        $semua = collect([$this->awalA->id, $this->tlB->id])->sort()->values()->all();
+
+        expect(($this->ids)(($this->events)($this->mentor)))->toBe($semua)
+            ->and(($this->ids)(($this->events)($this->mentorLain)))->toBe($semua)
+            ->and(($this->ids)(($this->events)($this->mentor, null, ['mentor' => (string) $this->mentorLain->id])))->toBe([$this->tlB->id]);
 
         $this->mentor->forceFill(['aktif' => false])->save();
         expect(($this->events)($this->mentor->refresh()))->toBeEmpty();
@@ -186,7 +190,9 @@ describe('scope and filters', function () {
 
         auth()->logout();
         expect(AdminKalender::canAccess())->toBeFalse();
-        $this->get('/admin/kalender-jadwal')->assertRedirect();
+        $this->get('/pusat/kalender-jadwal')->assertRedirect();
+        $this->get('/cabang/kalender-jadwal')->assertRedirect();
+        $this->get('/superadmin/kalender-jadwal')->assertRedirect();
         $this->get('/mentor/kalender-jadwal')->assertRedirect();
     });
 });
@@ -215,7 +221,7 @@ describe('detail on click', function () {
         $html = view('filament.widgets.kalender-detail', ['kegiatan' => $k->load('sekolah.cabang', 'metode', 'mentorPelaksana'), 'bolehLihatDetail' => true])->render();
         $tanpa = view('filament.widgets.kalender-detail', ['kegiatan' => $k, 'bolehLihatDetail' => false])->render();
 
-        expect($html)->toContain('Kegiatan ini dibatalkan.', 'Aula SMAN 1', 'https://meet.example/abc', $this->mentor->name, 'Dibatalkan', '21 Desember 2026')
+        expect($html)->toContain('Kegiatan ini telah dibatalkan dan tidak akan dilaksanakan.', 'Aula SMAN 1', 'https://meet.example/abc', $this->mentor->name, 'Dibatalkan', '21 Desember 2026')
             ->and($tanpa)->not->toContain('Aula SMAN 1')->not->toContain('https://meet.example/abc')->toContain('Dibatalkan');
     });
 });
@@ -249,7 +255,7 @@ describe('the calendar is read-only: Jadwal Ulang is the only write path', funct
     });
 
     test('only standard MIT plugins are registered: no interaction, no premium, no license key; not editable or selectable', function () {
-        foreach (['admin', 'mentor'] as $id) {
+        foreach (['superadmin', 'pusat', 'cabang', 'mentor'] as $id) {
             $plugin = Filament::getPanel($id)->getPlugin('filament-fullcalendar');
 
             expect($plugin)->toBeInstanceOf(FilamentFullCalendarPlugin::class)
@@ -272,7 +278,7 @@ describe('the calendar is read-only: Jadwal Ulang is the only write path', funct
     });
 
     test('Jadwal Ulang from the calendar goes through the domain action: reason required, history and audit written', function () {
-        ($this->panel)($this->acA);
+        ($this->panel)($this->ap);
         Livewire::test(KalenderJadwalWidget::class)->callAction('reschedule', ['tanggal' => '2026-12-18', 'alasan' => ''], ['kegiatan' => $this->awalA->id])->assertHasActionErrors(['alasan']);
         expect($this->awalA->fresh()->tanggal->toDateString())->toBe('2026-12-15');
 
@@ -283,7 +289,7 @@ describe('the calendar is read-only: Jadwal Ulang is the only write path', funct
             ->and(DB::table('audit_log')->where('aksi', 'like', 'kegiatan.reschedule%')->count())->toBeGreaterThan(0);
     });
 
-    test('Admin Cabang cannot reschedule another branch from the calendar (404, nothing changes)', function () {
+    test('Admin Cabang cannot reschedule from the calendar (404, nothing changes)', function () {
         ($this->panel)($this->acA);
 
         Livewire::test(KalenderJadwalWidget::class)->call('mountAction', 'reschedule', ['kegiatan' => $this->tlB->id])->assertStatus(404);
@@ -292,22 +298,29 @@ describe('the calendar is read-only: Jadwal Ulang is the only write path', funct
             ->and(KegiatanJadwalRiwayat::query()->where('kegiatan_id', $this->tlB->id)->count())->toBe(0);
     });
 
-    test('a mentor reschedules only own activities; another mentor activity resolves to 404', function () {
+    test('owner decision 30 Nov 2026: a mentor reads another mentor activity but cannot reschedule it', function () {
         ($this->panel)($this->mentor, 'mentor');
 
-        Livewire::test(KalenderJadwalWidget::class)
-            ->callAction('reschedule', ['tanggal' => '2026-12-19', 'alasan' => 'Bentrok'], ['kegiatan' => $this->awalA->id])->assertHasNoActionErrors();
-        expect($this->awalA->fresh()->tanggal->toDateString())->toBe('2026-12-19');
-
         Livewire::test(KalenderJadwalWidget::class)->call('mountAction', 'reschedule', ['kegiatan' => $this->tlB->id])->assertStatus(404);
-        expect($this->tlB->fresh()->tanggal->toDateString())->toBe('2026-12-16');
+
+        expect($this->tlB->fresh()->tanggal->toDateString())->toBe('2026-12-16')
+            ->and(KegiatanJadwalRiwayat::query()->where('kegiatan_id', $this->tlB->id)->count())->toBe(0);
+    });
+
+    test('a mentor cannot reschedule from the calendar, not even own activities', function () {
+        ($this->panel)($this->mentor, 'mentor');
+
+        Livewire::test(KalenderJadwalWidget::class)->call('mountAction', 'reschedule', ['kegiatan' => $this->awalA->id])->assertStatus(404);
+
+        expect($this->awalA->fresh()->tanggal->toDateString())->toBe('2026-12-15')
+            ->and(KegiatanJadwalRiwayat::query()->count())->toBe(0);
     });
 
     test('a finished or cancelled activity cannot be rescheduled from the calendar (Policy)', function () {
         $selesai = Fixtures::kegiatan($this->sekolahA, $this->mentor, ['tanggal' => '2026-12-22', 'status' => StatusKegiatan::Selesai]);
-        ($this->panel)($this->acA);
+        ($this->panel)($this->ap);
 
-        expect(Gate::forUser($this->acA)->allows('reschedule', $selesai))->toBeFalse();
+        expect(Gate::forUser($this->ap)->allows('reschedule', $selesai))->toBeFalse();
         try {
             Livewire::test(KalenderJadwalWidget::class)->callAction('reschedule', ['tanggal' => '2026-12-23', 'alasan' => 'x'], ['kegiatan' => $selesai->id]);
         } catch (Throwable) {

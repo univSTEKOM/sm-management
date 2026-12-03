@@ -9,6 +9,7 @@ use App\Domain\Shared\Enums\StatusKegiatan;
 use App\Domain\Shared\Enums\Tahap;
 use App\Filament\Admin\Resources\Jadwals\Pages\ListJadwals;
 use App\Filament\Admin\Resources\Sekolahs\SekolahResource;
+use App\Filament\Support\JadwalActions;
 use App\Models\User;
 use App\Support\Authorization\ScopeResolver;
 use BackedEnum;
@@ -24,9 +25,9 @@ use Illuminate\Support\Facades\Gate;
 use UnitEnum;
 
 /**
- * Cross-school schedule (FR-JDA / FR-JTL overview). Read-only for every role: it only lists
- * activities inside the user's scope (Admin Cabang: own branch). Changes are made from the
- * school page through the domain actions, never from this list.
+ * Cross-school schedule (FR-JDA / FR-JTL overview). It only lists activities inside the user's scope
+ * (Admin Cabang: own branch). Schedules are changed from the school page; the one write here is
+ * Admin Pusat correcting or cancelling an initial training (30 Nov 2026).
  */
 class JadwalResource extends Resource
 {
@@ -78,7 +79,7 @@ class JadwalResource extends Resource
             ->recordUrl(fn (Kegiatan $record) => SekolahResource::getUrl('view', ['record' => $record->sekolah_id]))
             ->columns([
                 TextColumn::make('tanggal')->date('d M Y')->sortable()
-                    ->description(fn (Kegiatan $record) => substr((string) $record->waktu_mulai, 0, 5).'–'.substr((string) $record->waktu_selesai, 0, 5)),
+                    ->description(fn (Kegiatan $record) => $record->tanggal_hari2 === null ? null : 'Hari ke-2: '.$record->tanggal_hari2->translatedFormat('d M Y')),
                 TextColumn::make('sekolah.nama')->label('Sekolah')->searchable(),
                 TextColumn::make('sekolah.cabang.nama')->label('Cabang'),
                 TextColumn::make('nama_sesi')->label('Sesi'),
@@ -86,9 +87,9 @@ class JadwalResource extends Resource
                 TextColumn::make('metode.nama')->label('Metode'),
                 // R-01: meeting link and location follow the detail permission.
                 TextColumn::make('lokasi_atau_tautan')->label('Lokasi / tautan')->wrap()
-                    ->state(fn (Kegiatan $record) => Gate::allows('viewDetail', $record) ? ($record->lokasi ?: $record->tautan_pertemuan) : null)
+                    ->state(fn (Kegiatan $record) => Gate::allows('viewLokasi', $record) ? ($record->lokasi ?: $record->tautan_pertemuan) : null)
                     ->placeholder('-'),
-                TextColumn::make('mentorPelaksana.name')->label('Mentor'),
+                TextColumn::make('mentorPelaksana.name')->label('Mentor')->placeholder('-'),
                 TextColumn::make('status')->badge()
                     ->formatStateUsing(fn (StatusKegiatan $state) => $state->label())
                     ->color(fn (StatusKegiatan $state) => $state->color()),
@@ -107,7 +108,7 @@ class JadwalResource extends Resource
                         ->when($data['dari'] ?? null, fn (Builder $q, $d) => $q->whereDate('tanggal', '>=', $d))
                         ->when($data['sampai'] ?? null, fn (Builder $q, $d) => $q->whereDate('tanggal', '<=', $d))),
             ])
-            ->recordActions([])
+            ->recordActions([JadwalActions::ubahStatus(), JadwalActions::laporSesi()])
             ->toolbarActions([]);
     }
 
@@ -119,6 +120,6 @@ class JadwalResource extends Resource
     /** @return array<string, string> */
     public static function tahapTabs(): array
     {
-        return [Tahap::Awal->value => 'Pelatihan Awal', Tahap::TindakLanjut->value => 'Tindak Lanjut'];
+        return [Tahap::Awal->value => 'Pelatihan Awal', Tahap::TindakLanjut->value => 'Pelatihan Sekolah Mantap'];
     }
 }

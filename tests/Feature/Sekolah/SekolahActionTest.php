@@ -21,6 +21,7 @@ use App\Domain\Sekolah\Models\NarahubungRiwayat;
 use App\Domain\Sekolah\Models\NarahubungUsulan;
 use App\Domain\Sekolah\Models\Sekolah;
 use App\Domain\Sekolah\Models\SekolahCabangKoreksi;
+use App\Domain\Sertifikat\Enums\StatusProsesSertifikat;
 use App\Domain\Sertifikat\Models\Sertifikat;
 use App\Domain\Shared\Enums\PosisiTahap;
 use App\Domain\Shared\Enums\StatusKegiatan;
@@ -218,9 +219,16 @@ describe('contact proposals (BR-SCH-11, AC-SCH-21/22/23)', function () {
         $usulan = app(ProposeNarahubungChange::class)->handle($this->mentor, $this->sekolah, ['nama' => 'X', 'nomor_wa' => '08123456']);
 
         expect(fn () => app(DecideNarahubungProposal::class)->handle($this->acB, $usulan, true))->toThrow(AuthorizationException::class)
-            ->and(fn () => app(DecideNarahubungProposal::class)->handle($this->mentor, $usulan, true))->toThrow(AuthorizationException::class)
-            ->and(fn () => app(DecideNarahubungProposal::class)->handle($this->sa, $usulan, true))->toThrow(AuthorizationException::class);
+            ->and(fn () => app(DecideNarahubungProposal::class)->handle($this->mentor, $usulan, true))->toThrow(AuthorizationException::class);
         expect($usulan->fresh()->status)->toBe(NarahubungUsulan::DIAJUKAN);
+    });
+
+    test('owner decision 30 Nov 2026: superadmin may decide a proposal (full access)', function () {
+        $usulan = app(ProposeNarahubungChange::class)->handle($this->mentor, $this->sekolah, ['nama' => 'X', 'nomor_wa' => '08123456']);
+
+        app(DecideNarahubungProposal::class)->handle($this->sa, $usulan, true);
+
+        expect($usulan->fresh()->status)->not->toBe(NarahubungUsulan::DIAJUKAN);
     });
 });
 
@@ -342,7 +350,8 @@ describe('derived overall status (D-02), TL progress and certificates (PRD 15.4/
         $sertifikat = Sertifikat::create(['sekolah_id' => $this->sekolah->id, 'tahap' => Tahap::Awal->value, 'kegiatan_acuan_id' => $awal->id]);
         expect($this->sekolah->fresh()->statusSertifikat(Tahap::Awal))->toBe(StatusSertifikat::MenungguPenerbitan);
 
-        $sertifikat->update(['link' => 'https://drive.example.test/sert.pdf']);
+        // Available once Admin Sertifikat marks it "Tersedia" (PRD 15.4), not merely when a link exists.
+        $sertifikat->update(['link' => 'https://drive.example.test/sert.pdf', 'status_proses' => StatusProsesSertifikat::Tersedia]);
         expect($this->sekolah->fresh()->statusSertifikat(Tahap::Awal))->toBe(StatusSertifikat::Tersedia)
             ->and($this->sekolah->fresh()->statusSertifikat(Tahap::TindakLanjut))->toBe(StatusSertifikat::BelumBerlaku);
     });
