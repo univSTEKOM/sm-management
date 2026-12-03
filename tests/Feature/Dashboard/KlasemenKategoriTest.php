@@ -187,7 +187,8 @@ describe('the chart', function () {
 
         $widget = Livewire::test(KlasemenKategoriChart::class)->instance();
         $data = (fn () => $this->getData())->call($widget);
-        $options = (fn () => $this->getOptions())->call($widget);
+        $options = (fn () => $this->opsi())->call($widget);
+        $js = (string) (fn () => $this->getOptions())->call($widget);
         $type = (fn () => $this->getType())->call($widget);
 
         expect($type)->toBe('bar')
@@ -195,6 +196,8 @@ describe('the chart', function () {
             ->and($options['plugins']['legend']['display'])->toBeFalse()
             ->and($options['scales']['x']['ticks']['precision'])->toBe(0)
             ->and($options['scales']['x']['beginAtZero'])->toBeTrue()
+            // Tick labels follow the theme text colour (readable in dark mode), not Chart.js' #666.
+            ->and($js)->toContain('"color":(ctx) => ctx.chart.options.color')->not->toContain('__WARNA_TEKS__')
             ->and($data['datasets'][0]['data'])->toBe([2, 1, 0, 0])
             // First place is the dark red, the others the brand red.
             ->and($data['datasets'][0]['backgroundColor'])->toBe([BrandPalette::DARK, BrandPalette::PRIMARY, BrandPalette::PRIMARY, BrandPalette::PRIMARY])

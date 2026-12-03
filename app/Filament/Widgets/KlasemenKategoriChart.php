@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Domain\Sekolah\Support\KlasemenKategori;
 use App\Models\User;
 use App\Support\Theme\BrandPalette;
+use Filament\Support\RawJs;
 use Filament\Widgets\ChartWidget;
 use Illuminate\Support\Collection;
 
@@ -65,15 +66,30 @@ class KlasemenKategoriChart extends ChartWidget
         ];
     }
 
-    protected function getOptions(): array
+    /**
+     * Chart.js colours axis ticks from its own default (#666), not from the text colour Filament
+     * sets per theme, so the labels were dark on dark. The tick colour is therefore a function that
+     * reads the chart's text colour, which Filament refreshes whenever the theme changes.
+     */
+    protected function getOptions(): RawJs
+    {
+        $warnaTeks = '(ctx) => ctx.chart.options.color';
+        $opsi = json_encode($this->opsi(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+
+        return RawJs::make(str_replace('"__WARNA_TEKS__"', $warnaTeks, $opsi));
+    }
+
+    /** @return array<string, mixed> */
+    private function opsi(): array
     {
         return [
             'indexAxis' => 'y',
             'maintainAspectRatio' => false,
             'plugins' => ['legend' => ['display' => false]],
             'scales' => [
-                'x' => ['beginAtZero' => true, 'ticks' => ['precision' => 0], 'grid' => ['color' => BrandPalette::BORDER]],
-                'y' => ['grid' => ['display' => false], 'ticks' => ['autoSkip' => false, 'font' => ['size' => 12]]],
+                // No grid colour here: Filament derives it from the theme, so it follows dark mode.
+                'x' => ['beginAtZero' => true, 'ticks' => ['precision' => 0, 'color' => '__WARNA_TEKS__']],
+                'y' => ['grid' => ['display' => false], 'ticks' => ['autoSkip' => false, 'font' => ['size' => 12], 'color' => '__WARNA_TEKS__']],
             ],
             'layout' => ['padding' => ['right' => 8]],
         ];
