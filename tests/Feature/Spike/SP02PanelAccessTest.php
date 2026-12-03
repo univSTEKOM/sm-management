@@ -7,6 +7,7 @@
 
 use App\Domain\Master\Models\Cabang;
 use App\Filament\Auth\Login;
+use App\Filament\Widgets\ProgramMantapStats;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -129,9 +130,16 @@ test('TD-12 superadmin in the cabang panel is not limited to one branch', functi
     $b = Fixtures::sekolah(Cabang::factory()->create(), null, ['nama' => 'SMA Cabang Dua']);
 
     // Dashboards of panels without the programme list render without the programme widget.
-    $this->actingAs(sp02User('superadmin'))->get('/cabang')->assertOk()->assertDontSee('Program Sekolah Mantap');
-    $this->actingAs(sp02User('superadmin'))->get('/mentor')->assertOk();
-    $this->actingAs(sp02User('superadmin'))->get('/pusat')->assertOk()->assertSee('Program Sekolah Mantap');
+    // Visibility is checked per panel directly: several requests in one test share the panel
+    // navigation built by the first request, so page HTML cannot tell the panels apart here.
+    $sa = sp02User('superadmin');
+    $this->actingAs($sa)->get('/cabang')->assertOk();
+    $this->actingAs($sa)->get('/mentor')->assertOk();
+    $this->actingAs($sa)->get('/pusat')->assertOk();
+    foreach (['cabang' => false, 'mentor' => false, 'pusat' => true, 'superadmin' => true] as $panel => $terlihat) {
+        Filament::setCurrentPanel($panel);
+        expect(ProgramMantapStats::canView())->toBe($terlihat, "panel {$panel}");
+    }
 
     $this->actingAs(sp02User('superadmin'))->get('/cabang/sekolah')->assertOk()
         ->assertSee('SMA Cabang Satu')->assertSee('SMA Cabang Dua');

@@ -11,6 +11,8 @@ use App\Domain\Master\Models\Cabang;
 use App\Domain\Master\Models\JenisKegiatan;
 use App\Domain\Master\Models\KategoriPelatihan;
 use App\Domain\Master\Models\MetodeKegiatan;
+use App\Domain\Program\Enums\StatusProgram;
+use App\Domain\Program\Models\ProgramMantap;
 use App\Domain\Shared\Enums\PosisiTahap;
 use App\Domain\Shared\Enums\StatusKegiatan;
 use App\Domain\Shared\Enums\Tahap;
@@ -179,9 +181,10 @@ describe('school page actions', function () {
 
         Livewire::test(KegiatanAwalRelationManager::class, $args)
             ->callTableAction('tambahAwal', data: [
-                'tanggal' => now()->addWeek()->toDateString(), 'waktu_mulai' => '09:00', 'waktu_selesai' => '12:00',
+                'lama_hari' => '1', 'tanggal' => now()->addWeek()->toDateString(), 'waktu_mulai' => '09:00', 'waktu_selesai' => '12:00',
                 'jenis_kegiatan_id' => $this->jenis->id, 'detail_lokasi' => 'Aula',
             ])
+            ->assertHasNoTableActionErrors()
             ->assertNotified('Jadwal pelatihan awal dibuat');
 
         $awal = $sekolah->kegiatan()->sole();

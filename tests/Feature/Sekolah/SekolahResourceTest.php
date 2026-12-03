@@ -12,6 +12,7 @@ use App\Domain\Sekolah\Actions\ProposeNarahubungChange;
 use App\Domain\Sekolah\Actions\RecordSekolahMou;
 use App\Domain\Sekolah\Models\Narahubung;
 use App\Domain\Sekolah\Models\NarahubungUsulan;
+use App\Domain\Sertifikat\Enums\StatusProsesSertifikat;
 use App\Domain\Sertifikat\Models\Sertifikat;
 use App\Domain\Shared\Enums\StatusKegiatan;
 use App\Domain\Shared\Enums\Tahap;
@@ -243,7 +244,7 @@ describe('activities and certificates on the detail page (AC-SCH-09/10)', functi
 
     test('AC-SCH-10 an available certificate link opens in a new tab for entitled users only', function () {
         $awal = Fixtures::kegiatan($this->sekolahA, $this->mentor, ['tahap' => Tahap::Awal->value, 'status' => StatusKegiatan::Selesai->value, 'tanggal' => now()->subDay()->toDateString()]);
-        Sertifikat::create(['sekolah_id' => $this->sekolahA->id, 'tahap' => Tahap::Awal->value, 'kegiatan_acuan_id' => $awal->id, 'link' => 'https://drive.example.test/sertifikat-alpha.pdf']);
+        Sertifikat::create(['sekolah_id' => $this->sekolahA->id, 'tahap' => Tahap::Awal->value, 'kegiatan_acuan_id' => $awal->id, 'link' => 'https://drive.example.test/sertifikat-alpha.pdf', 'status_proses' => StatusProsesSertifikat::Tersedia]);
 
         $this->actingAs($this->acA)->get("/cabang/sekolah/{$this->sekolahA->id}?tab=sertifikat::data::tab")
             ->assertOk()

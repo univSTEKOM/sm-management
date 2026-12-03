@@ -25,7 +25,7 @@ test('BR-AUD-03 superadmin opens the audit log and sees user, time and activity'
     $this->actingAs($this->sa)->get('/superadmin/audit-log')->assertOk()
         ->assertSee('Super Satu')
         ->assertSee('user.update')
-        ->assertSee($this->log->occurred_at->format('d M Y H:i:s'));
+        ->assertSee($this->log->occurred_at->translatedFormat('d M Y H:i:s'));
 });
 
 test('BR-AUD-03 every other role is refused, on its own panel and on the superadmin panel', function (string $role) {
@@ -56,8 +56,8 @@ test('the detail shows the changed fields before and after', function () {
     Livewire::test(ListAuditLogs::class)
         ->assertCanSeeTableRecords([$this->log])
         ->mountTableAction('view', $this->log)
-        ->assertSee('Nama Lama')
-        ->assertSee('Nama Baru');
+        // Modal content is rendered on demand, not in the page HTML.
+        ->assertMountedActionModalSee(['Nama Lama', 'Nama Baru']);
 });
 
 test('filters narrow by activity and user', function () {

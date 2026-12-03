@@ -15,6 +15,7 @@ use App\Domain\Program\Actions\BuatProgramMantap;
 use App\Domain\Program\Actions\LaporkanKoordinasi;
 use App\Domain\Program\Actions\TetapkanJadwalProgram;
 use App\Domain\Program\Models\ProgramMantap;
+use App\Domain\Sekolah\Models\Sekolah;
 use App\Domain\Shared\Enums\PosisiTahap;
 use App\Domain\Shared\Enums\StatusKegiatan;
 use App\Domain\Shared\Enums\Tahap;
@@ -35,9 +36,20 @@ beforeEach(function () {
     JenisKegiatan::firstOrCreate(['nama' => 'Pelatihan']);
     $this->online = MetodeKegiatan::create(['nama' => 'Online', 'butuh_tautan' => true]);
 
+    // BR-TL-05: a programme needs a finished initial training at its school.
+    $this->awalSelesai = fn (Sekolah $sekolah) => Fixtures::kegiatan($sekolah, $this->mentorLain, [
+        'tahap' => Tahap::Awal, 'urutan' => 1, 'nama_sesi' => 'Pelatihan Awal',
+        'tanggal' => today()->subDays(60)->toDateString(), 'status' => StatusKegiatan::Selesai,
+    ]);
+    ($this->awalSelesai)($this->sekolah);
+
     /** A programme of the mentor with sessions on the given day offsets. */
     $this->program = function (array $hari, ?User $mentor = null, ?string $sekolah = null) {
-        $tempat = $sekolah === null ? $this->sekolah : Fixtures::sekolah($this->cabang, null, ['nama' => $sekolah, 'posisi_tahap' => PosisiTahap::MitraBelumTl]);
+        $tempat = $this->sekolah;
+        if ($sekolah !== null) {
+            $tempat = Fixtures::sekolah($this->cabang, null, ['nama' => $sekolah, 'posisi_tahap' => PosisiTahap::MitraBelumTl]);
+            ($this->awalSelesai)($tempat);
+        }
         $mentor ??= $this->mentor;
         $program = app(BuatProgramMantap::class)->handle($this->ap, $tempat, ['kategori_id' => $this->kelas->id, 'mentor_id' => $mentor->id]);
         app(LaporkanKoordinasi::class)->handle($mentor, $program, [
@@ -95,14 +107,18 @@ test('a finished programme leaves the agenda and appears once in the history', f
 
     $html = ($this->halaman)();
 
+    // The finished initial training of the school is the other history entry.
     expect(($this->hitung)($html, 'agenda-program'))->toBe(0)
-        ->and(($this->hitung)($html, 'riwayat-item'))->toBe(1);
+        ->and(($this->hitung)($html, 'riwayat-item'))->toBe(2)
+        ->and(substr_count($html->getContent(), 'wire:key="riwayat-awal-'))->toBe(1);
     $html->assertSee('2 sesi');
 });
 
 test('initial training is its own read-only entry, never merged with programme sessions', function () {
     ($this->program)([5, 6]);
-    Fixtures::kegiatan($this->sekolah, $this->mentorLain, [
+    // One initial training per school: the open one belongs to another school.
+    $lain = Fixtures::sekolah($this->cabang, null, ['nama' => 'SMA Pelatihan Awal Terbuka']);
+    Fixtures::kegiatan($lain, $this->mentorLain, [
         'tahap' => Tahap::Awal, 'urutan' => 1, 'nama_sesi' => 'Pelatihan Awal', 'tanggal' => today()->addDays(3)->toDateString(),
         'mentor_pelaksana_id' => null,
     ]);

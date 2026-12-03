@@ -9,6 +9,7 @@
  */
 
 use App\Domain\Audit\Models\AuditLog;
+use App\Domain\Laporan\Actions\AdminChangeStatus;
 use App\Domain\Laporan\Actions\PerbaruiStatusAwalOtomatis;
 use App\Domain\Laporan\Actions\ReportKegiatan;
 use App\Domain\Master\Models\Cabang;
@@ -198,7 +199,7 @@ describe('Pelatihan Awal follows its schedule (owner decision 2 Dec 2026)', func
         $sertifikat = ($this->barisBaru)()->sole();
         ($this->unggah)($this->sa, 'rekap.pdf', $sertifikat);
 
-        app(ReportKegiatan::class)->handle($this->sa, $this->jadwal->fresh(), StatusKegiatan::Dibatalkan, 'Salah input.');
+        app(AdminChangeStatus::class)->handle($this->sa, $this->jadwal->fresh(), StatusKegiatan::Dibatalkan, 'Salah input.');
 
         expect(($this->barisBaru)()->exists())->toBeFalse()
             ->and(Sertifikat::query()->whereKey($sertifikat->id)->exists())->toBeTrue();
@@ -326,7 +327,7 @@ describe('status follows the downloads and the link (owner decision 2 Dec 2026)'
         expect($sertifikat->status_proses)->toBe(StatusProsesSertifikat::Diproses)
             ->and($pertama->oleh)->toBe($this->as->id)
             ->and($pertama->created_at->format('H:i'))->toBe('10:15')
-            ->and($sertifikat->riwayat()->where('aksi', 'status')->latest('id')->first()->sesudah)->toBe(StatusProsesSertifikat::Diproses->value)
+            ->and($sertifikat->riwayat()->where('aksi', 'status')->reorder('id', 'desc')->first()->sesudah)->toBe(StatusProsesSertifikat::Diproses->value)
             ->and($this->sa->notifications()->where('data->title', 'Sertifikat sedang diproses')->count())->toBe(1)
             ->and($this->ap->notifications()->where('data->title', 'Sertifikat sedang diproses')->count())->toBe(1)
             ->and($this->as->notifications()->where('data->title', 'Sertifikat sedang diproses')->count())->toBe(0)
@@ -426,7 +427,7 @@ describe('status follows the downloads and the link (owner decision 2 Dec 2026)'
         ($this->unduh)($this->as);
         ($this->link)('https://sps.example.test/p');
 
-        expect(fn () => app(ReportKegiatan::class)->handle($this->sa, $this->awal->fresh(), StatusKegiatan::Dibatalkan, 'Salah input.'))
+        expect(fn () => app(AdminChangeStatus::class)->handle($this->sa, $this->awal->fresh(), StatusKegiatan::Dibatalkan, 'Salah input.'))
             ->toThrow(ValidationException::class, 'sertifikat sudah tersedia');
     });
 });

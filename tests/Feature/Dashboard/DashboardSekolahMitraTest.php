@@ -83,9 +83,11 @@ test('search finds a school by name', function () {
 
 test('filters combine with AND', function () {
     ($this->tampil)($this->ap);
+    // The level (jenjang) filter is hidden from the UI (R-02), so the MOU filter is combined instead.
+    $this->smaA->forceFill(['mou_dokumen_path' => 'mou/beta.pdf'])->saveQuietly();
 
     Livewire::test(SekolahMitraTable::class)
-        ->filterTable('jenjang', 'SMA')
+        ->filterTable('mou', false)
         ->assertCanSeeTableRecords([$this->sdA, $this->sdB])
         ->assertCanNotSeeTableRecords([$this->smaA])
         ->searchTable('Gamma')

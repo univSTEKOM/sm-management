@@ -124,7 +124,8 @@ describe('initial training (FR-JDA, BR-AWL)', function () {
     });
 
     test('required fields are enforced', function () {
-        foreach (['tanggal', 'waktu_mulai', 'waktu_selesai', 'jenis_kegiatan_id'] as $field) {
+        // The activity type is no longer an input: it defaults to "Pelatihan" (PD-19, 2 Dec 2026).
+        foreach (['tanggal', 'waktu_mulai', 'waktu_selesai'] as $field) {
             $input = ($this->awalInput)();
             unset($input[$field]);
 

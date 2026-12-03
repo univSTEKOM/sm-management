@@ -31,6 +31,9 @@ final class UpdateAppSetting
 
         $value = is_string($value) ? trim($value) : $value;
         Validator::make(['value' => $value], ['value' => self::RULES[$key]])->validate();
+        // An optional link left empty is stored as an empty string: the column is NOT NULL and
+        // readers treat a blank value as "not set" (filled()).
+        $value ??= '';
 
         return DB::transaction(function () use ($actor, $key, $value) {
             /** @var AppSetting|null $setting */

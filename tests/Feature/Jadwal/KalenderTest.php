@@ -221,7 +221,7 @@ describe('detail on click', function () {
         $html = view('filament.widgets.kalender-detail', ['kegiatan' => $k->load('sekolah.cabang', 'metode', 'mentorPelaksana'), 'bolehLihatDetail' => true])->render();
         $tanpa = view('filament.widgets.kalender-detail', ['kegiatan' => $k, 'bolehLihatDetail' => false])->render();
 
-        expect($html)->toContain('Kegiatan ini dibatalkan.', 'Aula SMAN 1', 'https://meet.example/abc', $this->mentor->name, 'Dibatalkan', '21 Desember 2026')
+        expect($html)->toContain('Kegiatan ini telah dibatalkan dan tidak akan dilaksanakan.', 'Aula SMAN 1', 'https://meet.example/abc', $this->mentor->name, 'Dibatalkan', '21 Desember 2026')
             ->and($tanpa)->not->toContain('Aula SMAN 1')->not->toContain('https://meet.example/abc')->toContain('Dibatalkan');
     });
 });

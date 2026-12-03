@@ -74,6 +74,8 @@ test('a status set by Admin Pusat holds until the training is rescheduled', func
 
 test('BR-ACT-04 without the scheduler, opening a panel brings the status up to date (at most once a minute)', function () {
     Cache::forget(SinkronkanStatusPelatihanAwal::CACHE_KEY);
+    // The test jumps hours ahead; keep the idle timeout (TD-04) from ending the session.
+    config(['access.idle_timeout_minutes' => 24 * 60]);
     $this->travelTo(now()->parse('2026-11-21 09:30'));
 
     $this->actingAs($this->ap)->get('/pusat/jadwal')->assertOk();

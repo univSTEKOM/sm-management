@@ -25,9 +25,11 @@ use App\Filament\Admin\Resources\Sekolahs\RelationManagers\KegiatanRelationManag
 use App\Filament\Mentor\Pages\KegiatanSaya;
 use App\Filament\Mentor\Pages\PelatihanAwal;
 use App\Filament\Support\ScopedOptions;
+use App\Http\Middleware\SinkronkanStatusPelatihanAwal;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
 use Tests\Support\Fixtures;
@@ -175,6 +177,9 @@ test('owner decision 30 Nov 2026: a mentor reads every school and activity but w
 });
 
 test('R-01 every mentor sees the initial training of every school with its location on its own read-only page', function (int $hari) {
+    // The state before the automatic status sync runs (it would mark a past training finished):
+    // hold the once-a-minute panel sync so the open, past-dated case stays open.
+    Cache::put(SinkronkanStatusPelatihanAwal::CACHE_KEY, now()->getTimestamp(), 60);
     $awal = Fixtures::kegiatan($this->sekolahB, $this->mentor2, [
         'tahap' => Tahap::Awal,
         'mentor_pelaksana_id' => null,

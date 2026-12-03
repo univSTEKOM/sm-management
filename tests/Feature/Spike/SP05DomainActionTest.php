@@ -101,12 +101,14 @@ test('AC-JTL-09 the meeting link of a follow-up session may be cleared', functio
     expect($this->kegiatan->fresh()->tautan_pertemuan)->toBeNull();
 });
 
-test('superadmin and admin cabang cannot write mentor reports (matrix)', function () {
+test('admin cabang cannot write mentor reports; superadmin can (matrix, owner decision 30 Nov 2026)', function () {
     $sa = User::factory()->superadmin()->create();
     $ac = User::factory()->adminCabang($this->cabang)->create();
 
-    expect(fn () => app(ReportKegiatan::class)->handle($sa, $this->kegiatan, StatusKegiatan::SedangBerlangsung, 'catatan'))->toThrow(AuthorizationException::class);
     expect(fn () => app(ReportKegiatan::class)->handle($ac, $this->kegiatan, StatusKegiatan::SedangBerlangsung, 'catatan'))->toThrow(AuthorizationException::class);
+
+    app(ReportKegiatan::class)->handle($sa, $this->kegiatan, StatusKegiatan::SedangBerlangsung, 'catatan');
+    expect($this->kegiatan->fresh()->status)->toBe(StatusKegiatan::SedangBerlangsung);
 });
 
 test('report needs a note and stores an append-only revision', function () {
@@ -165,7 +167,11 @@ test('BR-ACT-04 initial training status is set by Admin Pusat (and Superadmin), 
 
     // Owner decision 30 Nov 2026: Superadmin has full access; the revision keeps the admin path
     // (peran_penulis = admin_pusat) and the real author in ditulis_oleh.
-    app(AdminChangeStatus::class)->handle($sa, $awal->fresh(), StatusKegiatan::Dibatalkan, 'Sekolah mundur');
-    expect(LaporanRevisi::where('kegiatan_id', $awal->id)->latest('id')->first()->ditulis_oleh)->toBe($sa->id)
-        ->and($awal->fresh()->status)->toBe(StatusKegiatan::Dibatalkan);
+    // Another school: here a follow-up session exists, so reverting is refused (E8).
+    $awalLain = Fixtures::kegiatan(Fixtures::sekolah($this->cabang, $this->mentor), $this->mentor, ['tahap' => Tahap::Awal, 'tanggal' => today()->subDay()]);
+    app(AdminChangeStatus::class)->handle($sa, $awalLain, StatusKegiatan::Dibatalkan, 'Sekolah mundur');
+    $revisiSa = LaporanRevisi::where('kegiatan_id', $awalLain->id)->sole();
+    expect($revisiSa->ditulis_oleh)->toBe($sa->id)
+        ->and($revisiSa->peran_penulis)->toBe('admin_pusat')
+        ->and($awalLain->fresh()->status)->toBe(StatusKegiatan::Dibatalkan);
 });

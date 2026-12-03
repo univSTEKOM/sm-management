@@ -24,7 +24,8 @@ class PanelLoginResponse implements LoginResponse
 
         $home = $user->homePanelId();
 
-        $request->session()->forget('url.intended');
+        // The session helper, not \$request->session(): Livewire requests may carry no session.
+        session()->forget('url.intended');
 
         return redirect()->to(Filament::getPanel($home)->getUrl());
     }
