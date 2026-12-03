@@ -38,7 +38,7 @@ beforeEach(function () {
     $this->mentorLain = User::factory()->mentor()->create();
     $this->sekolah = Fixtures::sekolah($this->cabangA, $this->mentor);
 
-    $this->jenis = JenisKegiatan::create(['nama' => 'Pelatihan']);
+    $this->jenis = JenisKegiatan::firstOrCreate(['nama' => 'Pelatihan']);
     $this->online = MetodeKegiatan::create(['nama' => 'Online', 'butuh_tautan' => true]);
     $this->offline = MetodeKegiatan::create(['nama' => 'Offline', 'butuh_lokasi' => true]);
     AppSetting::create(['key' => AppSetting::LOKASI_KAMPUS_PUSAT, 'value' => 'Kampus Pusat, Semarang']);

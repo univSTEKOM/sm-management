@@ -57,7 +57,7 @@ beforeEach(function () {
     Fixtures::kegiatan($this->sekolah, $this->mentorLain, ['tahap' => Tahap::Awal, 'urutan' => 1, 'nama_sesi' => 'Pelatihan Awal', 'status' => StatusKegiatan::Selesai]);
 
     $this->kelas = KategoriPelatihan::create(['nama' => 'Literasi Digital']);
-    $this->jenis = JenisKegiatan::create(['nama' => 'Pelatihan']);
+    $this->jenis = JenisKegiatan::firstOrCreate(['nama' => 'Pelatihan']);
     $this->online = MetodeKegiatan::create(['nama' => 'Online', 'butuh_tautan' => true]);
 
     $this->buat = fn (array $o = []) => app(BuatProgramMantap::class)->handle($this->ap, $this->sekolah,
