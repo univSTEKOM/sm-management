@@ -58,7 +58,7 @@ beforeEach(function () {
 
     $this->kelas = KategoriPelatihan::create(['nama' => 'Literasi Digital']);
     $this->jenis = JenisKegiatan::firstOrCreate(['nama' => 'Pelatihan']);
-    $this->online = MetodeKegiatan::create(['nama' => 'Online', 'butuh_tautan' => true]);
+    $this->online = MetodeKegiatan::firstOrCreate(['nama' => 'Online'], ['butuh_tautan' => true]);
 
     $this->buat = fn (array $o = []) => app(BuatProgramMantap::class)->handle($this->ap, $this->sekolah,
         $o + ['kategori_id' => $this->kelas->id, 'mentor_id' => $this->mentor->id]);

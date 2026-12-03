@@ -34,7 +34,7 @@ beforeEach(function () {
     $this->sekolah = Fixtures::sekolah($this->cabang, null, ['nama' => 'SMAN 1 Semarang', 'posisi_tahap' => PosisiTahap::MitraBelumTl]);
     $this->kelas = KategoriPelatihan::create(['nama' => 'Pengacara Bisnis']);
     JenisKegiatan::firstOrCreate(['nama' => 'Pelatihan']);
-    $this->online = MetodeKegiatan::create(['nama' => 'Online', 'butuh_tautan' => true]);
+    $this->online = MetodeKegiatan::firstOrCreate(['nama' => 'Online'], ['butuh_tautan' => true]);
 
     // BR-TL-05: a programme needs a finished initial training at its school.
     $this->awalSelesai = fn (Sekolah $sekolah) => Fixtures::kegiatan($sekolah, $this->mentorLain, [
@@ -133,7 +133,13 @@ test('initial training is its own read-only entry, never merged with programme s
 test('another mentor programme is not listed', function () {
     ($this->program)([5, 6], $this->mentorLain, 'SMK Milik Mentor Lain');
 
-    ($this->halaman)()->assertDontSee('SMK Milik Mentor Lain');
+    // The school name may still appear under the shared initial-training history (every mentor
+    // sees every initial training), so check that no programme entry or action is listed.
+    $html = ($this->halaman)();
+    expect(($this->hitung)($html, 'agenda-program'))->toBe(0)
+        ->and(($this->hitung)($html, 'tindakan-koordinasi'))->toBe(0)
+        ->and(($this->hitung)($html, 'tindakan-sesi'))->toBe(0);
+    $html->assertDontSee('Program Sekolah Mantap · Pengacara Bisnis');
 });
 
 test('a programme waiting for the coordination result is a required action', function () {

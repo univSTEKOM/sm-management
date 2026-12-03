@@ -42,7 +42,7 @@ beforeEach(function () {
     $this->sekolahB = Fixtures::sekolah($this->cabangB, $this->mentorLain);
 
     $this->jenis = JenisKegiatan::firstOrCreate(['nama' => 'Pelatihan']);
-    $this->online = MetodeKegiatan::create(['nama' => 'Online', 'butuh_tautan' => true]);
+    $this->online = MetodeKegiatan::firstOrCreate(['nama' => 'Online'], ['butuh_tautan' => true]);
     $this->offline = MetodeKegiatan::create(['nama' => 'Offline', 'butuh_lokasi' => true]);
     AppSetting::create(['key' => AppSetting::LOKASI_KAMPUS_PUSAT, 'value' => 'Kampus Pusat, Semarang']);
 
