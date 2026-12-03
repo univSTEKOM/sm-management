@@ -43,6 +43,7 @@ abstract class BasePanelProvider extends PanelProvider
             ->id($id)
             ->path($id)
             ->viteTheme("resources/css/filament/{$theme}/theme.css")
+            ->favicon(asset('favicon.png'))
             ->login(Login::class)
             ->profile(EditProfile::class, isSimple: false)
             // Calendar (TD-13): standard MIT views only. `interaction` and every premium plugin stay unregistered.
