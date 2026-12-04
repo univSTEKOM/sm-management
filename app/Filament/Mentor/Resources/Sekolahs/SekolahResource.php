@@ -10,8 +10,11 @@ use App\Domain\Shared\Enums\Tahap;
 use App\Filament\Admin\Resources\Sekolahs\Schemas\SekolahInfolist;
 use App\Filament\Mentor\Resources\Sekolahs\Pages\ListSekolahs;
 use App\Filament\Mentor\Resources\Sekolahs\Pages\ViewSekolah;
+use App\Filament\Support\BadgeAktivitasMenu;
 use App\Support\Authorization\ScopeResolver;
+use App\Support\Navigation\MenuAktivitas;
 use BackedEnum;
+use Carbon\CarbonInterface;
 use Filament\Actions\ViewAction;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -51,6 +54,20 @@ class SekolahResource extends Resource
 
         // Superadmin (full access) may open the mentor panel's read pages; data and actions follow the policies.
         return $user !== null && $user->aktif && in_array($user->role, [Role::Mentor, Role::Superadmin], true);
+    }
+
+    use BadgeAktivitasMenu;
+
+    protected static function menuAktivitas(): MenuAktivitas
+    {
+        return MenuAktivitas::SekolahMentor;
+    }
+
+    /** Schools the mentor was made responsible for. */
+    protected static function aktivitasBaru(CarbonInterface $sejak): Builder
+    {
+        return static::getEloquentQuery()
+            ->whereHas('penugasanAktif', fn (Builder $q) => $q->where('mentor_id', auth()->id())->where('created_at', '>', $sejak));
     }
 
     public static function getEloquentQuery(): Builder

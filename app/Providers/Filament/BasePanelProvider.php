@@ -5,6 +5,7 @@ namespace App\Providers\Filament;
 use App\Domain\Master\Models\AppSetting;
 use App\Filament\Auth\EditProfile;
 use App\Filament\Auth\Login;
+use App\Filament\Livewire\DatabaseNotifications;
 use App\Filament\Pages\DashboardSekolahMitra;
 use App\Http\Middleware\EnforceIdleTimeout;
 use App\Http\Middleware\SinkronkanStatusPelatihanAwal;
@@ -50,7 +51,8 @@ abstract class BasePanelProvider extends PanelProvider
             // Calendar (TD-13): standard MIT views only. `interaction` and every premium plugin stay unregistered.
             ->plugin(FilamentFullCalendarPlugin::make()->plugins(['dayGrid', 'timeGrid', 'list'], false)->locale('id'))
             ->globalSearch(false)
-            ->databaseNotifications()
+            // Bell with the unread count (per-user notifications.read_at), plus "Tandai dibaca" per item.
+            ->databaseNotifications(livewireComponent: DatabaseNotifications::class)
             ->databaseNotificationsPolling('60s')
             ->colors([
                 'primary' => BrandPalette::primary(),

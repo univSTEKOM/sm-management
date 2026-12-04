@@ -6,10 +6,13 @@ use App\Domain\Program\Models\ProgramMantap;
 use App\Domain\Shared\Enums\Role;
 use App\Filament\Mentor\Resources\ProgramMantaps\Pages\ListProgramMantaps;
 use App\Filament\Mentor\Resources\ProgramMantaps\Pages\ViewProgramMantap;
+use App\Filament\Support\BadgeAktivitasMenu;
 use App\Filament\Support\ProgramMantapActions;
 use App\Filament\Support\ProgramMantapViews;
 use App\Support\Authorization\ScopeResolver;
+use App\Support\Navigation\MenuAktivitas;
 use BackedEnum;
+use Carbon\CarbonInterface;
 use Filament\Actions\ViewAction;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -42,6 +45,19 @@ class ProgramMantapResource extends Resource
 
         // Superadmin (full access) may open the mentor panel's read pages; data and actions follow the policies.
         return $user !== null && $user->aktif && in_array($user->role, [Role::Mentor, Role::Superadmin], true);
+    }
+
+    use BadgeAktivitasMenu;
+
+    protected static function menuAktivitas(): MenuAktivitas
+    {
+        return MenuAktivitas::ProgramSaya;
+    }
+
+    /** Programmes assigned to the mentor. */
+    protected static function aktivitasBaru(CarbonInterface $sejak): Builder
+    {
+        return static::getEloquentQuery()->where('program_mantap.created_at', '>', $sejak);
     }
 
     public static function getEloquentQuery(): Builder

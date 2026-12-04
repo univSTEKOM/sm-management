@@ -696,3 +696,31 @@ Sekolah boleh langsung mengikuti Pelatihan Sekolah Mantap tanpa Pelatihan Awal. 
 - Migration hanya menulis baris yang nilainya berbeda (`IS DISTINCT FROM`) dan idempoten. Disarankan sebelum deploy: jalankan rumus yang sama sebagai `SELECT` di salinan data production untuk melihat baris yang berubah.
 - Test baru `tests/Feature/Sekolah/PencatatanMitraTest.php` (kedua jalur, pembatalan, dashboard, klasemen, migration). Test lama yang mengharapkan penolakan (AC-JTL-01, BR-TL-05 program, E8) diganti dengan perilaku baru; `JadwalIntegrityTest` "a failed action sends nothing" kini memicu kegagalan lewat metode nonaktif.
 - Pest dijalankan tanpa Docker (PostgreSQL 18 + `pdo_pgsql` dari paket Ubuntu diekstrak ke folder sementara, tanpa sudo): seluruh suite lulus. Container memakai PostgreSQL 17; jalankan ulang Pest di container sebelum merge.
+
+### Badge notifikasi dan badge aktivitas menu (4 Des 2026)
+
+Dua indikator terpisah; status baca masing-masing tidak saling memengaruhi.
+
+**1. Lonceng notifikasi (top bar)** — memakai notifikasi database Filament yang sudah ada (`notifications.read_at`, per penerima, polling 60 detik). Tidak ada tabel baru dan tidak ada notifikasi ganda.
+- Komponen `App\Filament\Livewire\DatabaseNotifications` (turunan komponen Filament, didaftarkan di `BasePanelProvider`) menambah aksi **"Tandai dibaca"** pada setiap notifikasi yang belum dibaca. Aksi lain tetap: "Lihat" (notifikasi sertifikat, sekaligus menandai dibaca) dan "Tandai semua dibaca". Penandaan hanya berlaku untuk notifikasi milik pengguna itu sendiri (query Filament dibatasi pada notifiable).
+- Penerima notifikasi tidak berubah (listener `SendSekolahNotifications`, `SendSertifikatNotifications`).
+- Pengiriman: notifikasi Filament di-queue (`ShouldQueue`, queue database). Sebelumnya tidak ada worker, sehingga notifikasi tertahan di `jobs` di lingkungan yang hanya menjalankan scheduler. Kini `routes/console.php` menjadwalkan `queue:work --stop-when-empty --max-time=50 --tries=3` tiap menit (`withoutOverlapping`), jadi `schedule:run` yang sudah ada (Dokploy, service `scheduler`) ikut mengirim notifikasi dalam waktu ≤ 1 menit. Test: `tests/Feature/ScheduleTest.php`.
+- Idle timeout (TD-04): `ActivityClassifier::PASSIVE_COMPONENTS` kini menunjuk komponen turunan ini, agar polling lonceng tetap tidak dihitung sebagai aktivitas. `SP06IdleTimeoutTest` memakai komponen yang sama.
+
+**2. Badge aktivitas di sidebar** — tabel baru `menu_tinjauan` (`user_id`, `menu`, `ditinjau_at`; unik per user+menu). Badge = jumlah record yang dibuat setelah pengguna terakhir membuka menu, dihitung dari query ber-scope yang sama dengan daftar menu (ScopeResolver), jadi hanya aktivitas yang boleh dilihat. Membuka menu (mount halaman daftar) mencatat `ditinjau_at = now()`; aktivitas sesudahnya tetap dihitung. Badge hilang bila 0.
+- Menu ber-badge (keputusan pemilik produk: hanya menu yang belum punya badge antrean kerja; badge Program Sekolah Mantap, Pengelolaan Sertifikat, dan Usulan Narahubung tetap):
+  - **Jadwal** (SA, AP, AC): kegiatan baru dalam scope yang dibuat orang lain.
+  - **Kegiatan Saya** (Mentor): sesi Sekolah Mantap baru yang dilaksanakan mentor.
+  - **Program Saya** (Mentor): program baru yang ditugaskan ke mentor.
+  - **Sekolah** (Mentor): penugasan sekolah baru untuk mentor (`penugasan_mentor.created_at`).
+- Filament membangun item navigasi sebelum halaman di-mount, jadi badge dipasang sebagai closure (`App\Filament\Support\BadgeAktivitasMenu`) yang dievaluasi saat sidebar dirender; badge sudah hilang di halaman yang baru dibuka.
+- Migration `2026_12_04_000002_create_menu_tinjauan_table`: membuat tabel dan mengisi titik awal `now()` untuk semua pengguna yang ada (deploy pertama tidak menampilkan seluruh riwayat sebagai baru). Pengguna baru tanpa baris mulai dari waktu pembuatan akun.
+- Biaya: dua query kecil per menu ber-badge saat halaman penuh dimuat; sidebar tidak dirender ulang pada request Livewire.
+
+Keterbatasan:
+- Badge dihitung dari waktu pembuatan record. Pergantian mentor program atau penunjukan pelaksana pada sesi lama tidak menambah badge (notifikasinya tetap terkirim).
+- Membuka menu meninjau semua aktivitas sampai saat itu, bukan per record.
+- Presisi detik: record yang dibuat pada detik yang sama dengan saat menu dibuka tidak dihitung.
+- Badge sidebar diperbarui saat halaman dimuat ulang atau berpindah halaman (bukan polling); lonceng diperbarui tiap 60 detik.
+
+Test: `tests/Feature/Navigation/BadgeTest.php` (15 test: lonceng naik/turun, "Tandai dibaca", notifikasi milik orang lain, badge naik/hilang/naik lagi, render HTTP, aktivitas sendiri, per user, scope cabang, kedua indikator independen, tiga menu mentor).
