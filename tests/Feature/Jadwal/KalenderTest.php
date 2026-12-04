@@ -10,6 +10,8 @@ use App\Domain\Jadwal\Models\Kegiatan;
 use App\Domain\Jadwal\Models\KegiatanJadwalRiwayat;
 use App\Domain\Jadwal\Support\KalenderEvent;
 use App\Domain\Master\Models\Cabang;
+use App\Domain\Master\Models\KategoriPelatihan;
+use App\Domain\Program\Models\ProgramMantap;
 use App\Domain\Shared\Enums\PosisiTahap;
 use App\Domain\Shared\Enums\StatusKegiatan;
 use App\Domain\Shared\Enums\Tahap;
@@ -80,6 +82,24 @@ describe('events: date, time, stage and status', function () {
         expect($events->firstWhere('id', (string) $this->awalA->id)['backgroundColor'])->toBe(KalenderEvent::WARNA_AWAL)
             ->and($events->firstWhere('id', (string) $this->tlB->id)['backgroundColor'])->toBe(KalenderEvent::WARNA_TL)
             ->and(KalenderEvent::WARNA_AWAL)->not->toBe(KalenderEvent::WARNA_TL);
+    });
+
+    test('a Pelatihan Mantap card colours its school row by training category; Pelatihan Awal has none', function () {
+        $kategori = (new KategoriPelatihan)->forceFill(['id' => 4, 'nama' => 'Pengacara Bisnis']);
+        $tl = $this->tlB->forceFill(['program_id' => 1])->setRelation('program', (new ProgramMantap)->setRelation('kategori', $kategori));
+
+        $event = KalenderEvent::from($tl);
+        $awal = KalenderEvent::from($this->awalA);
+
+        expect($event['extendedProps'])->toMatchArray(['tahapKey' => 'tindak_lanjut', 'kategori' => 'Pengacara Bisnis', 'warnaKategori' => KalenderEvent::WARNA_KATEGORI['Pengacara Bisnis']])
+            ->and($event['backgroundColor'])->toBe(KalenderEvent::WARNA_TL)
+            ->and($awal['extendedProps']['warnaKategori'])->toBeNull()
+            ->and($awal['backgroundColor'])->toBe(KalenderEvent::WARNA_AWAL)
+            // Six categories, six different colours, none equal to the card colours.
+            ->and(array_unique(KalenderEvent::WARNA_KATEGORI))->toHaveCount(6)
+            ->and(KalenderEvent::WARNA_KATEGORI)->not->toContain(KalenderEvent::WARNA_TL, KalenderEvent::WARNA_AWAL)
+            // A category added later still gets a colour, the same one every time.
+            ->and(KalenderEvent::warnaKategori(7, 'Kelas Baru'))->toBe(KalenderEvent::warnaKategori(7, 'Kelas Baru'))->not->toBeNull();
     });
 
     test('events that cross a month or year boundary appear in the right visible range only', function () {

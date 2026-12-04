@@ -9,6 +9,41 @@
     --fc-page-bg-color: var(--brand-surface);
 }
 
+/*
+ * Dark mode: every rule in this file reads the brand tokens, so the calendar re-points them at dark
+ * surfaces (Filament's gray scale) instead of overriding each rule. Event colours are unchanged.
+ */
+html.dark .filament-fullcalendar {
+    --brand-surface: var(--gray-900, #18181b);
+    --brand-bg: var(--gray-800, #27272a);
+    --brand-border: rgb(255 255 255 / 0.1);
+    --brand-soft: rgb(220 38 38 / 0.18);
+    --brand-text: var(--gray-100, #f4f4f5);
+    --brand-text-muted: var(--gray-400, #a1a1aa);
+    --brand-primary: #DC2626;
+
+    --fc-border-color: var(--brand-border);
+    --fc-today-bg-color: var(--brand-soft);
+    --fc-neutral-bg-color: var(--brand-bg);
+    --fc-list-event-hover-bg-color: var(--brand-soft);
+    --fc-page-bg-color: var(--brand-surface);
+
+    color: var(--brand-text);
+}
+
+/* Red text on a dark surface needs the lighter red to stay readable. */
+html.dark .filament-fullcalendar .fc-day-today .fc-daygrid-day-number,
+html.dark .filament-fullcalendar .fc-more-link,
+html.dark .filament-fullcalendar .fc-button-primary:hover:not(:disabled):not(.fc-button-active) {
+    color: #F87171 !important;
+}
+
+html.dark .filament-fullcalendar .fc-timegrid-slot-label-cushion,
+html.dark .filament-fullcalendar .fc-timegrid-axis-cushion,
+html.dark .filament-fullcalendar .fc-list-empty-cushion {
+    color: var(--brand-text-muted);
+}
+
 /* Toolbar: white buttons with a border, solid brand red when active; disabled ("Hari ini" on today) stays neutral. */
 .filament-fullcalendar .fc-toolbar { flex-wrap: wrap; gap: 0.5rem; }
 .filament-fullcalendar .fc-toolbar-chunk { display: flex; flex-wrap: wrap; gap: 0.25rem; }
@@ -42,10 +77,13 @@
 .filament-fullcalendar .fc-timegrid-event .fc-event-main { overflow: hidden; height: 100%; }
 .filament-fullcalendar .fc-event .kal-ev, .filament-fullcalendar .fc-event .kal-ev * { color: #fff !important; }
 .filament-fullcalendar .fc-list-event .kal-ev, .filament-fullcalendar .fc-list-event .kal-ev * { color: inherit !important; }
-.kal-ev { overflow: hidden; max-height: 100%; line-height: 1.25; padding: 1px 3px; white-space: normal; color: inherit; }
+.kal-ev { display: flex; flex-direction: column; gap: 2px; overflow: hidden; max-height: 100%; line-height: 1.4; padding: 4px 6px; white-space: normal; color: inherit; }
 .kal-ev .kal-time { font-size: 0.7rem; opacity: 0.9; }
 .kal-ev .kal-title { font-weight: 600; font-size: 0.78rem; }
 .kal-ev .kal-meta { font-size: 0.7rem; opacity: 0.9; }
+/* Pelatihan Mantap: the category colour is the background of the school-name row itself, edge to edge. */
+.kal-ev .kal-sekolah { margin: -4px -6px 2px; padding: 4px 6px; text-align: center; }
+.filament-fullcalendar .fc-list-event .kal-ev .kal-sekolah[style] { color: #fff !important; margin: 0 0 2px; padding: 2px 6px; border-radius: 2px; }
 .kal-ev .kal-status { font-size: 0.65rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.02em; }
 
 /* Cancelled: grey, dashed, struck-through title and an explicit label. */

@@ -80,6 +80,11 @@ html:not(.dark) {
     align-items: flex-start;
 }
 
+/* Dark mode: Filament's default chart text (gray-400) is too faint for the category names. */
+.dark [role="img"][aria-label^="Klasemen Kategori"] .fi-wi-chart-text-color {
+    color: var(--gray-200, #e5e7eb);
+}
+
 /*
  * Dashboard school table: the table body scrolls inside a bounded box so the header row stays
  * visible while a long list is read, and horizontal scroll stays inside the table on phones.
