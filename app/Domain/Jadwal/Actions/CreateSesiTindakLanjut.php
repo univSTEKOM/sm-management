@@ -61,10 +61,8 @@ final class CreateSesiTindakLanjut
             /** @var Sekolah $locked */
             $locked = Sekolah::query()->whereKey($sekolah->getKey())->lockForUpdate()->firstOrFail();
 
-            // BR-TL-05 / AC-JTL-01: only after the initial training is Selesai.
-            if (! $locked->kegiatan()->where('tahap', Tahap::Awal->value)->where('status', StatusKegiatan::Selesai->value)->exists()) {
-                throw DomainRuleViolation::withMessage('Sesi tindak lanjut hanya dapat dibuat setelah pelatihan awal selesai.');
-            }
+            // BR-TL-05 (revised 4 Dec 2026): the initial training is optional. A school may take
+            // Pelatihan Sekolah Mantap sessions with or without a finished initial training.
 
             // A closed former series does not block the sessions of a class programme (each class is independent).
             if ($program === null && $locked->posisi_tahap === PosisiTahap::SelesaiProgram) {

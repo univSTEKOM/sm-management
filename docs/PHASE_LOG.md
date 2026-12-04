@@ -671,3 +671,28 @@ Audit: struktur sudah mendukung banyak kelas per sekolah (`program_mantap` per s
 - `program_mantap.mentor_id` tetap sumber kebenaran penugasan; scope dan permission tidak berubah.
 - `MasterRegistry`: kelas yang dipakai program atau akun mentor tidak dapat dihapus (sebelumnya `program_mantap` belum tercatat sehingga penghapusan gagal di FK).
 - Draf sebelumnya (tabel `mentor_kategori`, banyak kelas per mentor) dibatalkan; migration baru memindahkan satu kelas per mentor bila tabel itu sempat dibuat di DB dev lalu menghapusnya.
+
+### Pelatihan Awal opsional (informasi Admin 4 Des 2026, revisi BR-TL-05)
+
+Sekolah boleh langsung mengikuti Pelatihan Sekolah Mantap tanpa Pelatihan Awal. Audit menemukan prasyarat hanya di logika aplikasi; tidak ada perubahan skema (tidak ada FK/constraint yang mengikat Pelatihan Awal ke program/sesi TL). Satu migration data untuk `tanggal_mitra` (lihat pencatatan mitra di bawah). Data lama tidak disentuh; posisi tahap dihitung ulang saat kegiatan sekolah berubah.
+
+- `BuatProgramMantap` dan `CreateSesiTindakLanjut`: pengecekan "pelatihan awal Selesai" dihapus.
+- Form "Buat Program Sekolah Mantap" (menu Program): daftar sekolah tidak lagi disaring pada sekolah yang menyelesaikan Pelatihan Awal.
+- `ProgressRecalculator`: Calon Mitra hanya bila tidak ada Pelatihan Awal Selesai **dan** tidak ada sesi TL aktif; sekolah tanpa Pelatihan Awal yang punya sesi menjadi Mitra – Tindak Lanjut / Selesai Program. Sertifikat Awal tetap hanya dari Pelatihan Awal Selesai (tidak dibuat-buat); `tanggal_mitra` lihat keputusan mitra resmi di bawah.
+- `ReportKegiatan` (E8): koreksi status Pelatihan Awal dari Selesai tidak lagi ditolak karena ada sesi TL; tetap ditolak bila sertifikat Awal sudah Tersedia (BR-AWL-04).
+- Permission (`AccessConfig`, policy) tidak berubah.
+
+**Pencatatan mitra (keputusan pemilik produk 4 Des 2026, revisi BR-SCH-02):**
+
+1. Sekolah yang selesai Pelatihan Awal langsung tercatat mitra; `tanggal_mitra` = tanggal Pelatihan Awal (seperti sebelumnya).
+2. Sekolah yang hanya mengikuti Pelatihan Sekolah Mantap tercatat mitra saat sesi pertama dijadwalkan; `tanggal_mitra` = tanggal `created_at` sesi TL aktif pertama.
+3. Bila keduanya ada, dipakai tanggal yang lebih awal. Kosong lagi hanya bila Pelatihan Awal tidak Selesai dan semua sesi TL dibatalkan.
+
+- `ProgressRecalculator` menghitung `tanggal_mitra` dan `menjadiMitra` dengan aturan di atas. Program yang belum dijadwalkan belum mencatat mitra.
+- Migration data `2026_12_04_000001_recompute_tanggal_mitra`: menghitung ulang kolom turunan `sekolah.tanggal_mitra` untuk data lama (tidak ada perubahan skema; kegiatan/riwayat tidak disentuh). Untuk data lama hasilnya sama dengan sebelumnya, karena sesi TL lama selalu didahului Pelatihan Awal Selesai. `down()` mengembalikan arti lama.
+- Dasbor: "Mitra resmi" = `tanggal_mitra` terisi; "Calon mitra" = sisanya (jumlah keduanya = Sekolah aktif).
+- Klasemen kategori memakai `tanggal_mitra` yang sama, jadi sekolah yang langsung ikut Sekolah Mantap ikut terhitung.
+- Pembatalan sesi (**dikonfirmasi pemilik produk 4 Des 2026**): sesi Dibatalkan tidak pernah dihitung. Bila sesi pertama dibatalkan, `tanggal_mitra` pindah ke sesi aktif berikutnya (atau ke tanggal Pelatihan Awal bila ada). Bila Pelatihan Awal belum Selesai dan seluruh sesi dibatalkan, status mitra hilang; jadwal baru mencatat ulang `tanggal_mitra` pada tanggal penjadwalannya.
+- Migration hanya menulis baris yang nilainya berbeda (`IS DISTINCT FROM`) dan idempoten. Disarankan sebelum deploy: jalankan rumus yang sama sebagai `SELECT` di salinan data production untuk melihat baris yang berubah.
+- Test baru `tests/Feature/Sekolah/PencatatanMitraTest.php` (kedua jalur, pembatalan, dashboard, klasemen, migration). Test lama yang mengharapkan penolakan (AC-JTL-01, BR-TL-05 program, E8) diganti dengan perilaku baru; `JadwalIntegrityTest` "a failed action sends nothing" kini memicu kegagalan lewat metode nonaktif.
+- Pest dijalankan tanpa Docker (PostgreSQL 18 + `pdo_pgsql` dari paket Ubuntu diekstrak ke folder sementara, tanpa sudo): seluruh suite lulus. Container memakai PostgreSQL 17; jalankan ulang Pest di container sebelum merge.

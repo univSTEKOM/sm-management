@@ -9,6 +9,7 @@ use App\Domain\Sertifikat\Models\Sertifikat;
 use App\Domain\Shared\Enums\PosisiTahap;
 use App\Domain\Shared\Enums\StatusKegiatan;
 use App\Domain\Shared\Enums\Tahap;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
@@ -43,18 +44,30 @@ final class ProgressRecalculator
         // session is still open.
         $programTerbuka = $tlAktif->contains(fn (Kegiatan $k) => $k->program_id !== null && $k->status->isOpen());
 
+        // BR-TL-05 (revised 4 Dec 2026): the initial training is optional, so a school that went
+        // straight to Pelatihan Sekolah Mantap follows its sessions. Calon Mitra only means neither
+        // a finished initial training nor any non-cancelled session yet.
         $posisi = match (true) {
-            $awalSelesai === null => PosisiTahap::CalonMitra,
+            $awalSelesai === null && $tlAktif->isEmpty() => PosisiTahap::CalonMitra,
             $tlAktif->isEmpty() => PosisiTahap::MitraBelumTl,
             $rangkaianSelesai && ! $programTerbuka => PosisiTahap::SelesaiProgram,
             default => PosisiTahap::MitraTl,
         };
 
+        // Owner decision 4 Dec 2026 (BR-SCH-02 revised): a school becomes a partner either when its
+        // initial training is Selesai (on that training's date) or, when it only takes Pelatihan
+        // Sekolah Mantap, when its first session is scheduled (on the day it was scheduled). With
+        // both, the earlier date counts.
+        $tanggalMitra = collect([
+            Carbon::make($awalSelesai?->tanggal),
+            Carbon::make($tlAktif->sortBy('created_at')->first()?->created_at)?->startOfDay(),
+        ])->filter()->min();
+
         $wasMitra = $sekolah->tanggal_mitra !== null;
         $wasSelesai = $sekolah->tl_selesai_at !== null;
 
         $sekolah->posisi_tahap = $posisi;
-        $sekolah->tanggal_mitra = $awalSelesai?->tanggal;
+        $sekolah->tanggal_mitra = $tanggalMitra;
         $sekolah->tl_selesai_at = $rangkaianSelesai ? ($sekolah->tl_selesai_at ?? now()) : null;
         $sekolah->saveQuietly();
 
@@ -92,7 +105,7 @@ final class ProgressRecalculator
         }
 
         return new ProgressResult(
-            menjadiMitra: ! $wasMitra && $awalSelesai !== null,
+            menjadiMitra: ! $wasMitra && $tanggalMitra !== null,
             rangkaianSelesai: ! $wasSelesai && $rangkaianSelesai,
             sesiTerakhirDibatalkan: $sesiTerakhirDibatalkan,
         );

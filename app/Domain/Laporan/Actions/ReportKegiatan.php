@@ -115,11 +115,10 @@ final class ReportKegiatan
                 ->where('status_proses', StatusProsesSertifikat::Tersedia->value)
                 ->exists();
 
-            // E8: reverting is allowed only before any follow-up session exists.
-            $adaSesiTl = $sekolah->kegiatan()->where('tahap', Tahap::TindakLanjut->value)->exists();
-
-            if ($sertifikatTersedia || $adaSesiTl) {
-                throw DomainRuleViolation::withMessage('Status Pelatihan Awal yang sudah Selesai tidak dapat diubah karena sertifikat sudah tersedia atau sesi Tindak Lanjut sudah ada.', 'status');
+            // E8 no longer blocks on follow-up sessions: they do not depend on the initial training
+            // (BR-TL-05 revised 4 Dec 2026).
+            if ($sertifikatTersedia) {
+                throw DomainRuleViolation::withMessage('Status Pelatihan Awal yang sudah Selesai tidak dapat diubah karena sertifikat sudah tersedia.', 'status');
             }
         }
     }

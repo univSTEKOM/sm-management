@@ -16,7 +16,6 @@ use App\Domain\Program\Models\ProgramMantap;
 use App\Domain\Sekolah\Models\Sekolah;
 use App\Domain\Shared\Enums\Role;
 use App\Domain\Shared\Enums\StatusKegiatan;
-use App\Domain\Shared\Enums\Tahap;
 use App\Models\User;
 use App\Support\Authorization\AccessConfig;
 use Closure;
@@ -64,7 +63,6 @@ final class ProgramMantapActions
             ->schema([
                 Select::make('sekolah_id')->label('Sekolah mitra')->required()->searchable()
                     ->options(fn () => self::sekolahOptions())
-                    ->helperText('Hanya sekolah yang sudah menyelesaikan pelatihan awal.')
                     ->visible($sekolah === null),
                 // Owner clarification 2 Dec 2026: several classes at once, one programme each.
                 Repeater::make('kelas')->label('Kelas pelatihan yang dipilih')
@@ -278,7 +276,6 @@ final class ProgramMantapActions
     {
         return Sekolah::query()->visibleTo(auth()->user())
             ->whereNull('diarsipkan_at')
-            ->whereHas('kegiatan', fn ($q) => $q->where('tahap', Tahap::Awal->value)->where('status', StatusKegiatan::Selesai->value))
             ->orderBy('nama')->pluck('nama', 'id')->all();
     }
 

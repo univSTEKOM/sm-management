@@ -28,7 +28,7 @@ Jadwal Sekolah Mantap Terpusat adalah aplikasi web internal untuk mengelola selu
 
 Sistem memisahkan dua proses yang selama ini rawan tercampur:
 
-1. **Pelatihan Awal**: satu kegiatan per sekolah. Kegiatan ini menjadi syarat sekolah resmi berstatus mitra.
+1. **Pelatihan Awal**: satu kegiatan per sekolah, bersifat opsional (revisi 4 Des 2026). Bila Selesai, sekolah resmi berstatus mitra; sekolah juga dapat menjadi mitra lewat penjadwalan sesi Pelatihan Sekolah Mantap pertama (BR-SCH-02).
 2. **Tindak Lanjut**: rangkaian sesi online/offline dengan jumlah fleksibel. Pola juklak 4 online + 1 offline hanya acuan.
 
 Mentor login untuk memperbarui status setiap kegiatan, menulis catatan, dan mengubah jadwal atas permintaan sekolah. Semua perubahan tercatat riwayatnya dan admin mendapat notifikasi. Admin Pusat menjadi satu-satunya pihak yang menginput link sertifikat. Admin Cabang bekerja dalam cakupan cabangnya. Superadmin memegang kendali global dan audit trail.
@@ -62,7 +62,7 @@ Kapabilitas inti:
 Program Sekolah Mantap bermitra dengan sekolah-sekolah di Jawa Tengah. Operasionalnya dikelola kantor pusat dan beberapa cabang. Alurnya:
 
 1. Sekolah didaftarkan sebagai calon mitra.
-2. Sekolah mengikuti **pelatihan awal di kampus pusat**. Setelah selesai, sekolah **resmi menjadi mitra** **[KEPUTUSAN]**.
+2. Sekolah mengikuti **pelatihan awal di kampus pusat**. Setelah selesai, sekolah **resmi menjadi mitra** **[KEPUTUSAN]**. *(Revisi 4 Des 2026: pelatihan awal opsional; sekolah boleh langsung ke tindak lanjut dan tercatat mitra saat sesi pertamanya dijadwalkan — BR-TL-05, BR-SCH-02.)*
 3. Sekolah mitra menjalani **tindak lanjut** berupa beberapa sesi pelatihan/pendampingan. Pola juklak 4 online + 1 offline, tetapi realisasinya dapat berbeda (contoh: SMAN 15 menjalani 3 online + 1 offline).
 4. Sertifikat diterbitkan untuk pelatihan awal dan untuk rangkaian tindak lanjut.
 
@@ -236,7 +236,7 @@ Catatan penting:
 [M] Ubah status: Belum Dimulai ─► Sedang Berlangsung ─► Selesai (+catatan)
         │                                         └─► Dibatalkan (+catatan) ─► jadwal ulang
         ▼
-[Sistem] Pelatihan Awal Selesai ⇒ sekolah resmi MITRA (tanggal mitra tercatat)
+[Sistem] Pelatihan Awal Selesai ⇒ sekolah resmi MITRA (tanggal mitra tercatat; revisi 4 Des 2026: juga lewat sesi TL pertama, BR-SCH-02)
         │                       ⇒ sertifikat Pelatihan Awal: "Menunggu Penerbitan"
         ▼
 [AP] Input link sertifikat Pelatihan Awal ⇒ "Tersedia"
@@ -594,7 +594,7 @@ Seluruh data master hanya dikelola Superadmin **[KEPUTUSAN]**.
 | ID | Aturan | Sumber |
 |---|---|---|
 | BR-SCH-01 | Setiap sekolah wajib terhubung ke tepat satu cabang dan satu kabupaten/kota. | Keputusan |
-| BR-SCH-02 | Sekolah resmi menjadi Mitra ketika pelatihan awalnya berstatus Selesai. Tanggal mitra = tanggal kegiatan pelatihan awal. | Keputusan / Rekomendasi (tanggal) |
+| BR-SCH-02 | **Direvisi 4 Des 2026:** Sekolah resmi menjadi Mitra bila (1) pelatihan awalnya berstatus Selesai — tanggal mitra = tanggal pelatihan awal; atau (2) sekolah yang hanya mengikuti Pelatihan Sekolah Mantap — tercatat mitra saat sesi pertama dijadwalkan (sesi TL tidak Dibatalkan), tanggal mitra = tanggal penjadwalan sesi itu. Bila keduanya ada, dipakai tanggal yang lebih awal. Sesi Dibatalkan tidak dihitung: bila pelatihan awal belum Selesai dan seluruh sesi TL Dibatalkan, status mitra hilang; jadwal baru mencatat ulang tanggal mitra pada tanggal penjadwalannya. | Keputusan pemilik produk 4 Des 2026 |
 | BR-SCH-03 | NPSN tidak digunakan. Duplikasi dicegah dengan kombinasi unik nama sekolah ternormalisasi + jenjang + kabupaten/kota, ditambah peringatan kemiripan nama saat input. | Keputusan (tanpa NPSN) / Rekomendasi (mekanisme) |
 | BR-SCH-04 | Satu sekolah boleh memiliki lebih dari satu kategori pelatihan. Pasangan sekolah–kategori tidak boleh ganda. | Keputusan |
 | BR-SCH-05 | Sekolah yang mundur diarsipkan oleh AP atau AC sesuai cakupan, dengan alasan wajib. Kegiatan yang belum selesai dibatalkan dengan catatan alasan. Riwayat sekolah dan kegiatannya tidak boleh dihapus. | Keputusan |
@@ -648,7 +648,7 @@ Seluruh data master hanya dikelola Superadmin **[KEPUTUSAN]**.
 | BR-TL-02 | Jumlah sesi fleksibel. Sistem tidak memvalidasi jumlah atau komposisi online/offline. | Keputusan |
 | BR-TL-03 | Pola 4 online + 1 offline hanya ditampilkan sebagai acuan. | Keputusan |
 | BR-TL-04 | Sesi diberi nomor urut unik per sekolah. Nama sesi dapat diubah. | Keputusan |
-| BR-TL-05 | Sesi TL hanya bisa dibuat setelah pelatihan awal sekolah Selesai. | Keputusan (aturan bisnis awal no. 1) |
+| BR-TL-05 | **Direvisi 4 Des 2026:** Pelatihan Awal bersifat opsional. Program dan sesi Pelatihan Sekolah Mantap dapat dibuat untuk sekolah dengan atau tanpa Pelatihan Awal; kedua jenis pelatihan tidak saling bergantung. (Sebelumnya: sesi TL hanya bisa dibuat setelah pelatihan awal Selesai.) | Keputusan (informasi Admin 4 Des 2026; menggantikan aturan bisnis awal no. 1) |
 | BR-TL-06 | Admin Pusat menetapkan sesi terakhir; penetapan tidak diserahkan kepada mentor. Rangkaian TL selesai bila sesi terakhir berstatus Selesai dan seluruh sesi yang tidak Dibatalkan berstatus Selesai. Sesi Dibatalkan tidak wajib diselesaikan dan riwayatnya tetap disimpan. | Keputusan |
 | BR-TL-07 | Maksimal satu sesi bertanda "sesi terakhir" per sekolah. | Rekomendasi |
 | BR-TL-08 | Saat rangkaian selesai, AP mendapat notifikasi untuk mengurus sertifikat TL. | Keputusan |
@@ -763,9 +763,9 @@ Selesai/Dibatalkan ──► (koreksi) status lain: diizinkan dengan catatan waj
 
 | Posisi | Kondisi turunan |
 |---|---|
-| Calon Mitra | Belum ada pelatihan awal berstatus Selesai |
+| Calon Mitra | Belum ada pelatihan awal berstatus Selesai **dan** belum ada sesi TL yang tidak Dibatalkan (revisi BR-TL-05, 4 Des 2026) |
 | Mitra – Belum Tindak Lanjut | Pelatihan awal Selesai (keputusan no. 4), belum ada sesi TL yang tidak Dibatalkan |
-| Mitra – Tindak Lanjut | Ada minimal satu sesi TL yang tidak Dibatalkan, rangkaian belum selesai |
+| Mitra – Tindak Lanjut | Ada minimal satu sesi TL yang tidak Dibatalkan, rangkaian belum selesai (dengan atau tanpa pelatihan awal) |
 | Selesai Program | AP sudah menetapkan sesi terakhir, sesi terakhir berstatus Selesai, dan seluruh sesi yang tidak Dibatalkan berstatus Selesai |
 
 Label "Sudah Berjalan / Hampir Selesai / Selesai" dari kebutuhan awal tidak dipakai sebagai status sekolah. Sekolah yang mundur tidak diberi status; sekolah diarsipkan dengan alasan (BR-SCH-05) dan tampil di tab Arsip.
@@ -798,7 +798,7 @@ Tipe data ditulis secara logis dan tidak mengikat teknologi basis data.
 | kabupaten_kota_id | FK | ✔ | |
 | cabang_id | FK | ✔ | Terkunci setelah tersimpan; tidak ada transfer. Koreksi oleh SA hanya bila belum ada kegiatan (BR-SCH-12) |
 | posisi_tahap | Enum (turunan/cache) | ✔ | 15.3. Bukan status yang diinput |
-| tanggal_mitra | Tanggal | ✖ | Diisi otomatis |
+| tanggal_mitra | Tanggal | ✖ | Diisi otomatis: tanggal pelatihan awal Selesai, atau tanggal penjadwalan sesi Sekolah Mantap pertama; yang lebih awal (BR-SCH-02 revisi 4 Des 2026) |
 | status_arsip | Boolean | ✔ | |
 | alasan_arsip, diarsipkan_oleh, waktu_arsip | Teks/FK/Waktu | Saat arsip | Alasan wajib |
 | dibuat/diubah oleh & waktu | Metadata | ✔ | |
@@ -1063,7 +1063,7 @@ Format: **Given** (kondisi) / **When** (aksi) / **Then** (hasil).
 - **AC-JDA-07** Given mentor M melaporkan pelatihan awal Selesai, then status sekolah berubah menjadi "Mitra – Belum Tindak Lanjut", tanggal mitra terisi, dan sertifikat Awal berstatus "Menunggu Penerbitan".
 
 ### Jadwal Tindak Lanjut
-- **AC-JTL-01** Given sekolah berstatus Calon Mitra, when admin membuat sesi TL, then ditolak.
+- **AC-JTL-01** *(Direvisi 4 Des 2026, BR-TL-05, BR-SCH-02)* Given sekolah tanpa pelatihan awal Selesai, when admin membuat program atau sesi TL, then berhasil; sekolah berposisi Mitra – Tindak Lanjut dan resmi mitra sejak tanggal penjadwalan sesi pertama (BR-SCH-02).
 - **AC-JTL-02** Given sekolah Mitra dengan 2 sesi, when admin menambah sesi, then sesi baru otomatis bernomor urut 3 dengan nama default "Sesi 3".
 - **AC-JTL-03** Given sekolah dengan 3 online + 1 offline, then sistem tetap menerima data dan menampilkan "Online 3 · Offline 1 (acuan juklak 4+1)" tanpa error.
 - **AC-JTL-04** Given sekolah dengan 7 sesi, then sistem menerima tanpa batas.
@@ -1110,7 +1110,7 @@ Format: **Given** (kondisi) / **When** (aksi) / **Then** (hasil).
 - **AC-RNK-03** Given klasemen, then kategori terurut menurun berdasarkan jumlah, dan kategori dengan jumlah sama mendapat peringkat sama.
 - **AC-RNK-04** Given AC cabang A, when membuka klasemen, then angka yang tampil adalah total seluruh Jawa Tengah.
 - **AC-RNK-05** Given kategori tanpa sekolah, then kategori tetap tampil dengan jumlah 0.
-- **AC-RNK-06** Given sekolah Calon Mitra dengan kategori A, then sekolah tersebut tidak terhitung di kategori A.
+- **AC-RNK-06** Given sekolah yang belum resmi mitra (pelatihan awal belum Selesai dan belum ada sesi Pelatihan Sekolah Mantap terjadwal, BR-SCH-02 revisi 4 Des 2026) dengan kategori A, then sekolah tersebut tidak terhitung di kategori A.
 - **AC-RNK-07** Given pengguna mentor, when membuka klasemen, then klasemen seluruh Jawa Tengah tampil.
 
 ### Dashboard & Notifikasi
@@ -1244,7 +1244,7 @@ Target angka bersifat **[REKOMENDASI]** dan perlu dikonfirmasi berdasarkan volum
 | E5 | Permintaan memindah sekolah ke cabang lain | Tidak didukung **[KEPUTUSAN]**: cabang terkunci dan tidak ada fitur transfer. Salah input pada sekolah tanpa kegiatan dikoreksi SA (BR-SCH-12) |
 | E6 | Rangkaian sudah selesai, lalu sekolah meminta sesi tambahan | AP membuka kembali rangkaian dengan alasan, sesi ditambahkan, lalu AP menetapkan sesi terakhir baru **[KEPUTUSAN]**. Link sertifikat TL yang sudah ada tetap tersimpan **[REKOMENDASI]** |
 | E7 | Mentor menandai Selesai pada kegiatan bertanggal masa depan | Ditolak (BR-RPT-07); mentor diminta reschedule ke tanggal pelaksanaan |
-| E8 | Status pelatihan awal dikoreksi dari Selesai ke status lain | Sekolah kembali menjadi Calon Mitra bila belum ada sesi TL dan sertifikat Awal belum Tersedia; selain itu ditolak |
+| E8 | Status pelatihan awal dikoreksi dari Selesai ke status lain | Diizinkan selama sertifikat Awal belum Tersedia (revisi 4 Des 2026: sesi TL tidak lagi menghalangi). Posisi dihitung ulang: Calon Mitra bila tidak ada sesi TL aktif, tetap Mitra – Tindak Lanjut bila ada |
 | E9 | Dua pengguna mengedit kegiatan bersamaan | Optimistic locking: penyimpanan kedua ditolak dengan pesan "Data telah diubah pengguna lain, muat ulang" |
 | E10 | Admin menghapus kegiatan yang sudah ada laporan | Ditolak, arahkan ke status Dibatalkan (BR-ACT-09) |
 | E11 | Kategori dinonaktifkan padahal masih dipakai sekolah | Kategori tetap tercatat di sekolah dan klasemen (dengan label nonaktif); tidak dapat dipilih untuk sekolah baru |
@@ -1302,7 +1302,7 @@ Prioritas: **Tinggi** = memblokir pengembangan modul terkait, **Sedang** = dibut
 | ID | Hasil | Dasar |
 |---|---|---|
 | PD-01 | Admin Pusat menetapkan sesi terakhir. Rangkaian TL selesai setelah seluruh sesi yang direncanakan berstatus Selesai. Admin Pusat lalu mendapat notifikasi sertifikat, dan boleh membuka kembali rangkaian untuk sesi tambahan. Mentor tidak menetapkan sesi terakhir | Keputusan v1.2. Rincian turunan: PD-35, PD-36 |
-| PD-02 | Sesi TL hanya dapat dibuat setelah pelatihan awal Selesai | Aturan bisnis awal no. 1, keputusan no. 4 |
+| PD-02 | ~~Sesi TL hanya dapat dibuat setelah pelatihan awal Selesai~~ — **diganti 4 Des 2026:** pelatihan awal opsional (BR-TL-05, BR-SCH-02) | Aturan bisnis awal no. 1, keputusan no. 4; informasi Admin 4 Des 2026 |
 | PD-03 | Mentor melihat jadwal mentor lain sebatas info koordinasi, tetapi tidak dapat membuka atau mengubah laporan detail milik mentor lain | Keputusan v1.2. Akses ke seluruh sekolah tetap Asumsi A-01 |
 | PD-04 | Mentor penanggung jawab boleh menambah sesi untuk sekolahnya. Admin terkait mendapat notifikasi jadwal baru, dan aktivitas tercatat di riwayat | Keputusan v1.2 |
 | PD-05 | Hanya Admin Pusat yang boleh mengubah status laporan mentor, dengan alasan wajib dan tercatat di riwayat revisi. Ini bukan verifikasi; laporan mentor tetap langsung valid | Keputusan v1.2; tafsiran dikonfirmasi v1.3: Superadmin dan Admin Cabang tidak diberi hak ini |

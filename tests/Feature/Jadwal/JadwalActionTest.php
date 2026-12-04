@@ -13,6 +13,8 @@ use App\Domain\Jadwal\Actions\CreateSesiTindakLanjut;
 use App\Domain\Jadwal\Actions\RescheduleKegiatan;
 use App\Domain\Jadwal\Actions\UpdateKegiatanDetail;
 use App\Domain\Jadwal\Models\Kegiatan;
+use App\Domain\Laporan\Actions\AdminChangeStatus;
+use App\Domain\Laporan\Actions\ReportKegiatan;
 use App\Domain\Master\Models\AppSetting;
 use App\Domain\Master\Models\Cabang;
 use App\Domain\Master\Models\JenisKegiatan;
@@ -192,14 +194,67 @@ describe('initial training (FR-JDA, BR-AWL)', function () {
 });
 
 describe('follow-up sessions (FR-JTL, BR-TL)', function () {
-    test('AC-JTL-01 a school that is still Calon Mitra cannot get a session', function () {
-        expect(fn () => app(CreateSesiTindakLanjut::class)->handle($this->ap, $this->sekolah, ($this->tlInput)()))
-            ->toThrow(ValidationException::class, 'setelah pelatihan awal selesai');
+    test('BR-TL-05 revised: a school without any initial training gets a session directly (Alur B)', function () {
+        $sesi = app(CreateSesiTindakLanjut::class)->handle($this->ap, $this->sekolah, ($this->tlInput)());
+        $sekolah = $this->sekolah->fresh();
 
-        // A planned (not yet Selesai) initial training is not enough either.
+        expect($sesi->tahap)->toBe(Tahap::TindakLanjut)
+            ->and($sesi->nama_sesi)->toBe('Sesi 1')
+            ->and($sekolah->posisi_tahap)->toBe(PosisiTahap::MitraTl)
+            // Owner decision 4 Dec 2026: the Sekolah Mantap schedule makes it an official partner;
+            // no initial training record is invented.
+            ->and($sekolah->tanggal_mitra?->toDateString())->toBe(today()->toDateString())
+            ->and($sekolah->kegiatan()->where('tahap', Tahap::Awal->value)->exists())->toBeFalse();
+
+        // The initial training stays available afterwards and stays independent.
+        $awal = app(CreateJadwalAwal::class)->handle($this->ap, $this->sekolah, ($this->awalInput)());
+        expect($awal->tahap)->toBe(Tahap::Awal)
+            ->and($this->sekolah->fresh()->posisi_tahap)->toBe(PosisiTahap::MitraTl);
+    });
+
+    test('BR-TL-05 revised: a planned, unfinished initial training does not block a session', function () {
         app(CreateJadwalAwal::class)->handle($this->ap, $this->sekolah, ($this->awalInput)());
-        expect(fn () => app(CreateSesiTindakLanjut::class)->handle($this->ap, $this->sekolah, ($this->tlInput)()))
-            ->toThrow(ValidationException::class);
+
+        expect(app(CreateSesiTindakLanjut::class)->handle($this->ap, $this->sekolah, ($this->tlInput)())->tahap)->toBe(Tahap::TindakLanjut);
+    });
+
+    test('BR-TL-05 revised: a partner that finished the initial training still gets sessions (Alur A)', function () {
+        $sekolah = ($this->mitra)();
+        app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)());
+
+        expect($sekolah->fresh()->posisi_tahap)->toBe(PosisiTahap::MitraTl);
+    });
+
+    test('BR-TL-05 revised: cancelling the only session of a school without initial training makes it a candidate again', function () {
+        $sesi = app(CreateSesiTindakLanjut::class)->handle($this->ap, $this->sekolah, ($this->tlInput)(['tanggal' => now()->subDay()->toDateString()]));
+        app(ReportKegiatan::class)->handle($this->mentor, $sesi->fresh(), StatusKegiatan::Dibatalkan, 'Sekolah libur');
+
+        expect($this->sekolah->fresh()->posisi_tahap)->toBe(PosisiTahap::CalonMitra)
+            ->and($this->sekolah->fresh()->tanggal_mitra)->toBeNull();
+    });
+
+    test('BR-SCH-02 revised: the finished initial training records the partner on its date; a later first session keeps that date', function () {
+        $sekolah = $this->sekolah;
+        $awal = Fixtures::kegiatan($sekolah, $this->mentor, ['tahap' => Tahap::Awal, 'urutan' => 1, 'tanggal' => today()->subDays(3)->toDateString()]);
+        app(AdminChangeStatus::class)->handle($this->ap, $awal, StatusKegiatan::Selesai);
+
+        expect($sekolah->fresh()->tanggal_mitra?->toDateString())->toBe(today()->subDays(3)->toDateString())
+            ->and($sekolah->fresh()->posisi_tahap)->toBe(PosisiTahap::MitraBelumTl);
+
+        app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)());
+
+        expect($sekolah->fresh()->tanggal_mitra?->toDateString())->toBe(today()->subDays(3)->toDateString())
+            ->and($sekolah->fresh()->posisi_tahap)->toBe(PosisiTahap::MitraTl);
+    });
+
+    test('BR-TL-05 revised: a Selesai session of a school without initial training counts as running', function () {
+        $sesi = app(CreateSesiTindakLanjut::class)->handle($this->ap, $this->sekolah, ($this->tlInput)(['tanggal' => now()->subDay()->toDateString()]));
+        app(ReportKegiatan::class)->handle($this->mentor, $sesi->fresh(), StatusKegiatan::Selesai, 'Lancar');
+
+        $sekolah = Sekolah::query()->withCount(Sekolah::ringkasanCounts())->find($this->sekolah->id);
+        expect($sekolah->posisi_tahap)->toBe(PosisiTahap::MitraTl)
+            ->and($sekolah->statusPelatihan())->toBe(StatusPelatihan::SedangBerlangsung)
+            ->and($sekolah->progresTl())->toContain('1/1');
     });
 
     test('AC-JTL-02 the next session is numbered after the largest and named "Sesi 3"', function () {

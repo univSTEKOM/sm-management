@@ -136,18 +136,35 @@ test('finishing the initial training makes the school a partner and opens its ce
 
     $sekolah = $this->sekolah->fresh();
     expect($sekolah->posisi_tahap)->toBe(PosisiTahap::MitraTl)
+        // BR-SCH-02: the initial training date (yesterday) is earlier than the session scheduled today.
         ->and($sekolah->tanggal_mitra->toDateString())->toBe(today()->subDay()->toDateString())
         ->and(Sertifikat::where('sekolah_id', $sekolah->id)->where('tahap', 'awal')->whereNull('link')->exists())->toBeTrue();
 
     Event::assertDispatched(StatusKegiatanDiperbarui::class, fn ($e) => $e->progress->menjadiMitra);
 });
 
-test('reverting a finished initial training is refused once follow-up sessions exist (E8)', function () {
+test('E8 / BR-TL-05 revised: a finished initial training can be reverted even when follow-up sessions exist, but not once its certificate is available', function () {
+    // $this->kegiatan is a follow-up session: it no longer depends on the initial training.
     $awal = Fixtures::kegiatan($this->sekolah, $this->mentor, ['tahap' => Tahap::Awal, 'tanggal' => today()->subDay()]);
     app(AdminChangeStatus::class)->handle($this->ap, $awal, StatusKegiatan::Selesai);
 
-    expect(fn () => app(AdminChangeStatus::class)->handle($this->ap, $awal->fresh(), StatusKegiatan::Dibatalkan, 'Salah input'))
-        ->toThrow(ValidationException::class);
+    app(AdminChangeStatus::class)->handle($this->ap, $awal->fresh(), StatusKegiatan::Dibatalkan, 'Salah input');
+    $sekolah = $this->sekolah->fresh();
+
+    expect($awal->fresh()->status)->toBe(StatusKegiatan::Dibatalkan)
+        // Still a partner through its Sekolah Mantap schedule, now dated by that schedule.
+        ->and($sekolah->tanggal_mitra?->toDateString())->toBe($this->kegiatan->created_at->toDateString())
+        ->and($sekolah->posisi_tahap)->toBe(PosisiTahap::MitraTl)
+        ->and($this->kegiatan->fresh()->status)->toBe($this->kegiatan->status);
+
+    // BR-AWL-04: an available certificate still locks the finished status.
+    $awalLain = Fixtures::kegiatan($this->sekolah, $this->mentor, ['tahap' => Tahap::Awal, 'urutan' => 999, 'tanggal' => today()->subDay()]);
+    app(AdminChangeStatus::class)->handle($this->ap, $awalLain, StatusKegiatan::Selesai);
+    Sertifikat::where('sekolah_id', $this->sekolah->id)->where('tahap', Tahap::Awal->value)
+        ->update(['link' => 'https://drive.example.test/awal.pdf', 'status_proses' => 'tersedia']);
+
+    expect(fn () => app(AdminChangeStatus::class)->handle($this->ap, $awalLain->fresh(), StatusKegiatan::Dibatalkan, 'Salah input'))
+        ->toThrow(ValidationException::class, 'sertifikat sudah tersedia');
 });
 
 test('BR-ACT-04 initial training status is set by Admin Pusat (and Superadmin), never by a mentor', function () {

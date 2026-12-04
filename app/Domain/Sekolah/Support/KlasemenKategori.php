@@ -16,7 +16,8 @@ use Illuminate\Support\Collection;
  * Source (owner decision 2 Dec 2026): Program Sekolah Mantap classes whose schedule is set.
  *
  *  - one school counts once per class, however many sessions or programmes it has (BR-RNK-01/02);
- *  - only official partners count, i.e. `tanggal_mitra` is set (BR-RNK-04, AC-RNK-06);
+ *  - only official partners count, i.e. `tanggal_mitra` is set: initial training Selesai or a
+ *    Pelatihan Sekolah Mantap session scheduled (BR-RNK-04, BR-SCH-02 revised 4 Dec 2026);
  *  - archived partners still count (BR-RNK-04);
  *  - categories without schools are listed with 0 (AC-RNK-05);
  *  - descending by count, equal counts share a rank (dense ranking, AC-RNK-03).
