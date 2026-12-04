@@ -46,6 +46,8 @@ DB kosong berisi akun saja (menghapus data): `php artisan migrate:fresh --seeder
 
 Status Pelatihan Awal diperbarui scheduler (service `scheduler` di `compose.yaml`); manual: `php artisan kegiatan:status-awal`.
 
+Notifikasi (lonceng) diproses queue database; scheduler menjalankan `queue:work --stop-when-empty` tiap menit (`routes/console.php`). Tanpa scheduler notifikasi tertahan di tabel `jobs`; manual: `php artisan queue:work --stop-when-empty`.
+
 Server dev: `docker compose exec -d -u 1000:1000 -w /app/public app php -S 0.0.0.0:8000 /app/vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php`
 (jangan `artisan serve`: ia membaca `.env` dan membuang env container). Akun demo di `database/seeders/DemoSeeder.php`, password `password`.
 

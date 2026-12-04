@@ -2,14 +2,15 @@
 
 namespace App\Support\Session;
 
-use Filament\Livewire\DatabaseNotifications;
+use App\Filament\Livewire\DatabaseNotifications;
 use Illuminate\Http\Request;
 
 /**
  * Decides whether a request is real user activity for the idle timeout (TD-04).
  *
  * Deny-by-default: everything is activity unless it is a Livewire update whose
- * every component is the Filament database-notifications component, carries no
+ * every component is the database-notifications component (the panel's subclass of
+ * Filament's, App\Filament\Livewire\DatabaseNotifications), carries no
  * property updates, and only calls the polling refresh. Any other call on that
  * component (mark as read, clear) or any mixed request counts as activity.
  * A spoofed "passive" request can only make a session expire sooner, never

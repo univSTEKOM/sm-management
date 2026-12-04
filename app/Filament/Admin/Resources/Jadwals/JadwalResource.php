@@ -9,10 +9,13 @@ use App\Domain\Shared\Enums\StatusKegiatan;
 use App\Domain\Shared\Enums\Tahap;
 use App\Filament\Admin\Resources\Jadwals\Pages\ListJadwals;
 use App\Filament\Admin\Resources\Sekolahs\SekolahResource;
+use App\Filament\Support\BadgeAktivitasMenu;
 use App\Filament\Support\JadwalActions;
 use App\Models\User;
 use App\Support\Authorization\ScopeResolver;
+use App\Support\Navigation\MenuAktivitas;
 use BackedEnum;
+use Carbon\CarbonInterface;
 use Filament\Forms\Components\DatePicker;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
@@ -58,6 +61,21 @@ class JadwalResource extends Resource
     public static function canDelete($record): bool
     {
         return false;
+    }
+
+    use BadgeAktivitasMenu;
+
+    protected static function menuAktivitas(): MenuAktivitas
+    {
+        return MenuAktivitas::Jadwal;
+    }
+
+    /** Schedules in scope created by someone else. */
+    protected static function aktivitasBaru(CarbonInterface $sejak): Builder
+    {
+        return static::getEloquentQuery()
+            ->where('kegiatan.created_at', '>', $sejak)
+            ->where('kegiatan.created_by', '<>', auth()->id());
     }
 
     public static function getEloquentQuery(): Builder

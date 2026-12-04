@@ -11,9 +11,13 @@ use App\Domain\Shared\Enums\StatusKegiatan;
 use App\Domain\Shared\Enums\Tahap;
 use App\Filament\Mentor\Support\ItemAgenda;
 use App\Filament\Mentor\Support\KelompokSesi;
+use App\Filament\Support\BadgeAktivitasMenu;
 use App\Filament\Support\RunsDomainAction;
 use App\Models\User;
+use App\Support\Navigation\AktivitasMenu;
+use App\Support\Navigation\MenuAktivitas;
 use BackedEnum;
+use Carbon\CarbonInterface;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Textarea;
@@ -50,6 +54,28 @@ class KegiatanSaya extends Page
     protected static ?int $navigationSort = 1;
 
     protected string $view = 'filament.mentor.pages.kegiatan-saya';
+
+    use BadgeAktivitasMenu;
+
+    protected static function menuAktivitas(): MenuAktivitas
+    {
+        return MenuAktivitas::KegiatanSaya;
+    }
+
+    /** Sekolah Mantap sessions the mentor executes. */
+    protected static function aktivitasBaru(CarbonInterface $sejak): Builder
+    {
+        return Kegiatan::query()
+            ->visibleTo(auth()->user(), 'kegiatan.report')
+            ->where('tahap', Tahap::TindakLanjut->value)
+            ->whereHas('sekolah', fn ($q) => $q->whereNull('diarsipkan_at'))
+            ->where('kegiatan.created_at', '>', $sejak);
+    }
+
+    public function mount(): void
+    {
+        AktivitasMenu::tandaiDitinjau(MenuAktivitas::KegiatanSaya);
+    }
 
     public static function canAccess(): bool
     {
