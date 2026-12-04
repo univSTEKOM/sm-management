@@ -129,10 +129,17 @@ class KalenderJadwalWidget extends FullCalendarWidget
                     el.className = cls
                     el.textContent = text
                     box.appendChild(el)
+                    return el
                 }
+                // Every card: school, stage, time, status. A Pelatihan Mantap card colours the school row
+                // by its training category; Pelatihan Awal covers all classes, so its row stays plain.
+                const sekolah = add('kal-title kal-sekolah', info.event.title)
+                if (p.warnaKategori) {
+                    sekolah.style.backgroundColor = p.warnaKategori
+                    sekolah.title = p.kategori
+                }
+                add('kal-meta', p.tahapKey === 'tindak_lanjut' ? 'Pelatihan Mantap' : 'Pelatihan Awal')
                 if (info.timeText) add('kal-time', info.timeText)
-                add('kal-title', info.event.title)
-                add('kal-meta', p.tahap + (p.mentor ? ' · ' + p.mentor : ''))
                 add('kal-status', p.status)
                 return { domNodes: [box] }
             }
