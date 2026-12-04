@@ -190,9 +190,12 @@ describe('notifications are sent once and never to the actor', function () {
     });
 
     test('a failed action sends nothing', function () {
-        $sekolah = Fixtures::sekolah($this->cabangA, $this->mentor); // Calon Mitra: session refused
+        $sekolah = ($this->mitra)();
+        // An inactive method refuses the session (BR-TL-05 revised: a candidate school no longer would).
+        $nonaktif = MetodeKegiatan::create(['nama' => 'Hybrid lama', 'butuh_tautan' => true, 'aktif' => false]);
 
-        expect(fn () => app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)()))->toThrow(ValidationException::class);
+        expect(fn () => app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)(['metode_id' => $nonaktif->id])))
+            ->toThrow(ValidationException::class, 'metode yang aktif');
 
         expect(DB::table('notifications')->count())->toBe(0);
     });
@@ -281,10 +284,13 @@ describe('school status through the activity lifecycle', function () {
 
         // First follow-up session: Mitra – Tindak Lanjut. Cancelling it brings the school back.
         $sesi = app(CreateSesiTindakLanjut::class)->handle($this->ap, $sekolah, ($this->tlInput)(['tanggal' => now()->subDay()->toDateString()]));
-        expect(refreshed($sekolah)->posisi_tahap)->toBe(PosisiTahap::MitraTl);
+        expect(refreshed($sekolah)->posisi_tahap)->toBe(PosisiTahap::MitraTl)
+            ->and(refreshed($sekolah)->tanggal_mitra?->toDateString())->toBe($s->tanggal_mitra->toDateString());
 
         app(ReportKegiatan::class)->handle($this->mentor, $sesi->fresh(), StatusKegiatan::Dibatalkan, 'Sekolah libur');
         expect(refreshed($sekolah)->posisi_tahap)->toBe(PosisiTahap::MitraBelumTl)
+            // Still a partner through the finished initial training.
+            ->and(refreshed($sekolah)->tanggal_mitra?->toDateString())->toBe($s->tanggal_mitra->toDateString())
             ->and($sesi->fresh()->status)->toBe(StatusKegiatan::Dibatalkan);
     });
 

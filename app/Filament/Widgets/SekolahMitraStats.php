@@ -3,7 +3,6 @@
 namespace App\Filament\Widgets;
 
 use App\Domain\Sekolah\Models\Sekolah;
-use App\Domain\Shared\Enums\PosisiTahap;
 use App\Models\User;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -31,8 +30,9 @@ class SekolahMitraStats extends StatsOverviewWidget
 
         return [
             Stat::make('Sekolah aktif', $dasar()->count())->description('Tidak termasuk arsip'),
-            Stat::make('Mitra resmi', $dasar()->whereNotNull('tanggal_mitra')->count())->description('Pelatihan awal selesai'),
-            Stat::make('Calon mitra', $dasar()->where('posisi_tahap', PosisiTahap::CalonMitra->value)->count())->description('Belum menyelesaikan pelatihan awal'),
+            // Owner decision 4 Dec 2026 (BR-SCH-02): initial training Selesai, or a Sekolah Mantap session scheduled.
+            Stat::make('Mitra resmi', $dasar()->whereNotNull('tanggal_mitra')->count())->description('Pelatihan awal selesai atau sesi Sekolah Mantap terjadwal'),
+            Stat::make('Calon mitra', $dasar()->whereNull('tanggal_mitra')->count())->description('Belum keduanya'),
             Stat::make('Sudah MOU', $dasar()->whereNotNull('mou_dokumen_path')->count())->description('Dokumen MOU tercatat'),
         ];
     }

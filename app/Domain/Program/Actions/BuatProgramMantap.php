@@ -9,9 +9,6 @@ use App\Domain\Program\Models\ProgramMantap;
 use App\Domain\Program\Support\ProgramProgress;
 use App\Domain\Program\Support\ProgramRules;
 use App\Domain\Sekolah\Models\Sekolah;
-use App\Domain\Shared\Enums\StatusKegiatan;
-use App\Domain\Shared\Enums\Tahap;
-use App\Domain\Shared\Exceptions\DomainRuleViolation;
 use App\Models\User;
 use App\Support\Audit\AuditWriter;
 use Illuminate\Support\Facades\DB;
@@ -43,10 +40,7 @@ final class BuatProgramMantap
             /** @var Sekolah $locked */
             $locked = Sekolah::query()->whereKey($sekolah->getKey())->lockForUpdate()->firstOrFail();
 
-            // BR-TL-05: follow-up training starts after the initial training is done.
-            if (! $locked->kegiatan()->where('tahap', Tahap::Awal->value)->where('status', StatusKegiatan::Selesai->value)->exists()) {
-                throw DomainRuleViolation::withMessage('Program Sekolah Mantap hanya dapat dibuat setelah pelatihan awal selesai.', 'sekolah_id');
-            }
+            // BR-TL-05 (revised 4 Dec 2026): no initial training is required before a programme.
 
             // A school may take several classes (owner clarification 2 Dec 2026): a finished former
             // series or another class does not block a new class. Only the same class may not run twice.

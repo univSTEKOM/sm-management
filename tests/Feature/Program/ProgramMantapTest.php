@@ -3,7 +3,7 @@
 /*
  * Pelatihan Sekolah Mantap as a staged programme (owner decision 28 Nov 2026): initial data by
  * Admin Pusat, coordination by the assigned mentor, official schedule by Admin Pusat, progress log.
- * Related: BR-TL-05 (initial training first), AC-JTL-09 (technical fields optional), BR-SCH-11.
+ * Related: BR-TL-05 (revised 4 Dec 2026: initial training optional), AC-JTL-09 (technical fields optional), BR-SCH-11.
  */
 
 use App\Domain\Audit\Models\AuditLog;
@@ -25,6 +25,7 @@ use App\Domain\Program\Enums\HasilKoordinasi;
 use App\Domain\Program\Enums\StatusProgram;
 use App\Domain\Program\Models\ProgramMantap;
 use App\Domain\Program\Models\ProgramMantapLog;
+use App\Domain\Sekolah\Models\Sekolah;
 use App\Domain\Sertifikat\Models\Sertifikat;
 use App\Domain\Shared\Enums\PosisiTahap;
 use App\Domain\Shared\Enums\StatusKegiatan;
@@ -105,11 +106,41 @@ describe('initial data', function () {
             ->and($program->kontakNama())->toBe('Narahubung '.$this->sekolah->id);
     });
 
-    test('BR-TL-05 a programme needs a finished initial training', function () {
-        $belum = Fixtures::sekolah($this->cabang);
+    test('BR-TL-05 revised: a school without initial training goes straight through programme, coordination, schedule and report (Alur B)', function () {
+        $langsung = Fixtures::sekolah($this->cabang);
 
-        expect(fn () => app(BuatProgramMantap::class)->handle($this->ap, $belum, ['kategori_id' => $this->kelas->id, 'mentor_id' => $this->mentor->id]))
-            ->toThrow(ValidationException::class, 'setelah pelatihan awal selesai');
+        $program = app(BuatProgramMantap::class)->handle($this->ap, $langsung, ['kategori_id' => $this->kelas->id, 'mentor_id' => $this->mentor->id]);
+        expect($program->status)->toBe(StatusProgram::MenungguKoordinasi)
+            ->and($langsung->fresh()->posisi_tahap)->toBe(PosisiTahap::CalonMitra)
+            // A programme without a schedule does not make an official partner yet (owner decision 4 Dec 2026).
+            ->and($langsung->fresh()->tanggal_mitra)->toBeNull();
+
+        app(LaporkanKoordinasi::class)->handle($this->mentor, $program, ($this->laporan)());
+        ($this->jadwal)($program->refresh(), 1, [($this->sesi)()]);
+
+        $sesi = $program->kegiatan()->sole();
+        expect($sesi->tahap)->toBe(Tahap::TindakLanjut)
+            ->and($langsung->fresh()->posisi_tahap)->toBe(PosisiTahap::MitraTl)
+            ->and($langsung->fresh()->tanggal_mitra)->not->toBeNull();
+
+        app(ReportKegiatan::class)->handle($this->mentor, $sesi, StatusKegiatan::Selesai, 'Lancar');
+
+        expect($sesi->fresh()->status)->toBe(StatusKegiatan::Selesai)
+            ->and($langsung->fresh()->tanggal_mitra)->not->toBeNull()
+            ->and($langsung->kegiatan()->where('tahap', Tahap::Awal->value)->exists())->toBeFalse()
+            // No duplicate school row was made for the second kind of training.
+            ->and(Sekolah::where('nama_normal', $langsung->nama_normal)->count())->toBe(1);
+    });
+
+    test('BR-TL-05 revised: the create form offers schools with and without initial training', function () {
+        $langsung = Fixtures::sekolah($this->cabang);
+        ($this->panel)($this->ap);
+
+        Livewire::test(ListProgramMantaps::class)
+            ->callAction('buatProgram', data: ['sekolah_id' => $langsung->id, 'kelas' => [['kategori_id' => $this->kelas->id, 'mentor_id' => $this->mentor->id]]])
+            ->assertHasNoActionErrors();
+
+        expect(ProgramMantap::where('sekolah_id', $langsung->id)->count())->toBe(1);
     });
 
     test('one unfinished programme per school and class', function () {
